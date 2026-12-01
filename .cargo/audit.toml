@@ -47,4 +47,25 @@
 # can already replace the database itself.
 #
 # Re-check when sqlx accepts libsqlite3-sys 0.39.
-ignore = ["RUSTSEC-2023-0071", "RUSTSEC-2026-0387", "RUSTSEC-2026-0459"]
+#
+# RUSTSEC-2026-0620 — wrong results from scalar multiplication in the AVX-512
+# backend of `curve25519-dalek` before 5.1.0.
+#
+# No release of `pgp` takes the fix yet: every one up to 0.21.1 requires
+# curve25519-dalek ^4.1.3, so this cannot be resolved by upgrading.
+#
+# In 4.1.3 the AVX-512 backend is compiled only by a nightly compiler: its
+# build script sets `cfg(nightly)` from the compiler's channel, and the backend
+# is behind that. Releases are built on stable (.github/workflows/release.yml),
+# where x86_64 gets the AVX2 or serial backend and aarch64 the serial one, none
+# of them affected. An x86_64 build made with a nightly compiler would be
+# affected, unless it sets `--cfg curve25519_dalek_backend="serial"`.
+#
+# Re-check when `pgp` accepts curve25519-dalek 5.1, or if releases ever move
+# off stable.
+ignore = [
+    "RUSTSEC-2023-0071",
+    "RUSTSEC-2026-0387",
+    "RUSTSEC-2026-0459",
+    "RUSTSEC-2026-0620",
+]
