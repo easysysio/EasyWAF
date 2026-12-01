@@ -6,7 +6,7 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
-## [Unreleased]
+## [1.7.8] — 2026-12-01
 
 ### Security
 - `cargo audit` passes again: `cookie` moves to 0.18.3 (RUSTSEC-2026-0594) and `url` to 2.5.9 (RUSTSEC-2026-0592), and RUSTSEC-2026-0620 in `curve25519-dalek` is recorded with why releases are not affected (its AVX-512 code needs a nightly compiler), since no `pgp` release takes the fix yet.
