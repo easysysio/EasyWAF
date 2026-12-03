@@ -17,6 +17,7 @@ repo_url: https://github.com/easysysio/EasyWAF
 repo_name: easysysio/EasyWAF
 copyright: >
   GPL-3.0-or-later licensed · part of the EasySYS suite ·
+  Contact <a href="mailto:support@easysys.io">support@easysys.io</a> ·
   <a href="#__consent">Cookie settings</a>
 
 # The design notes are working documents — unshipped plans, arguments with
@@ -142,5 +143,5 @@ extra:
 extra_css:
   # Bump ?v= whenever a stylesheet changes so browsers fetch the new file
   # instead of serving a cached copy.
-  - stylesheets/easysys.css?v=1
+  - stylesheets/easysys.css?v=2
   - stylesheets/easywaf.css?v=1
