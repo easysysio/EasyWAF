@@ -6,6 +6,13 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
+## [Unreleased]
+
+### Added
+- The Certificates menu shows how many certificates in use have expired (red) or have fewer than 14 days left (amber), and the Certificates page lists each with the sites serving it.
+- An uploaded certificate can be switched to Let's Encrypt from its page: EasyWAF issues a replacement for the same names under the same name, and renews it automatically from then on.
+- The certificate list shows whether each certificate renews automatically or manually, and marks expired and expiring ones.
+
 ## [1.7.8] — 2026-12-01
 
 ### Security

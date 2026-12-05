@@ -33,6 +33,11 @@ pub struct Cert {
     pub domain:     Option<String>,
     pub not_before: Option<String>,
     pub not_after:  Option<String>,
+    /// Whole days left, read from the certificate; negative once expired.
+    /// None when the stored PEM cannot be read.
+    pub days_left:  Option<i64>,
+    /// Issued here by Let's Encrypt, and so renewed automatically.
+    pub auto_renew: bool,
 }
 
 // ─── Forms ───────────────────────────────────────────────
@@ -74,6 +79,8 @@ pub async fn get_certs(
     ctx.insert("title",    "Certificate Management");
     ctx.insert("url",      "/certs");
     ctx.insert("certs",    &certs);
+    ctx.insert("cert_problems", &crate::cert_watch::problems());
+    ctx.insert("soon_days", &crate::cert_watch::SOON_DAYS);
     ctx.insert("result",   &flash.result.unwrap_or_default());
     ctx.insert("msg",      &flash.msg.unwrap_or_default());
 
@@ -266,7 +273,7 @@ pub async fn post_cert_delete(
 
 async fn fetch_certs(state: &AppState) -> Result<Vec<Cert>> {
     let rows = sqlx::query!(
-        "SELECT id as \"id!\", name, domain, not_before, not_after
+        "SELECT id as \"id!\", name, domain, not_before, not_after, cert_pem, acme_domain
          FROM certs ORDER BY name"
     )
     .fetch_all(&state.db)
@@ -294,6 +301,9 @@ async fn fetch_certs(state: &AppState) -> Result<Vec<Cert>> {
                 .map(|u| u.site_name.clone())
                 .collect(),
             is_management: r.name == mgmt,
+            days_left:  r.cert_pem.as_deref().and_then(leaf_expiry)
+                .map(|t| (t - crate::clock::unix_now()).div_euclid(86_400)),
+            auto_renew: r.acme_domain.is_some_and(|d| !d.trim().is_empty()),
             id:         r.id,
             name:       r.name,
             domain:     r.domain,
@@ -409,6 +419,72 @@ pub async fn post_cert_acme(
     }
 }
 
+// ─── post_cert_letsencrypt ───────────────────────────────
+
+/// POST /certs/{name}/letsencrypt — replace an uploaded certificate with a
+/// Let's Encrypt one for the same names, stored under the same name.
+///
+/// Every site using it keeps using it, and from then on it is renewed like any
+/// certificate issued here. The old one is replaced only once the new one has
+/// been issued, so a failed request changes nothing.
+pub async fn post_cert_letsencrypt(
+    State(state): State<AppState>,
+    _jar: SignedCookieJar,
+    _: Admin,
+    Path(name): Path<String>,
+) -> Result<Response> {
+    let back = format!("/certs/{}", urlencoding::encode(&name));
+
+    let row = sqlx::query!("SELECT cert_pem, acme_domain FROM certs WHERE name = ?", name)
+        .fetch_optional(&state.db)
+        .await?;
+    let Some(row) = row else {
+        return flash_redirect("/certs", "failed", "No such certificate");
+    };
+    if row.acme_domain.is_some_and(|d| !d.trim().is_empty()) {
+        return flash_redirect(&back, "failed", "This certificate already renews automatically");
+    }
+    let detail = match row.cert_pem.as_deref().map(|p| inspect(&name, p, true)) {
+        Some(Ok(d)) => d,
+        _ => return flash_redirect(&back, "failed", "The stored certificate could not be read"),
+    };
+    let names = match letsencrypt_names(&detail) {
+        Ok(n)  => n,
+        Err(e) => return flash_redirect(&back, "failed", &format!("Let's Encrypt cannot replace this certificate. {e}")),
+    };
+
+    match crate::acme::config(&state.db).await? {
+        None => return flash_redirect(
+            &back,
+            "failed",
+            "Set an ACME contact address under Settings before requesting a certificate",
+        ),
+        // Staging certificates are not trusted, and this one may be: replacing
+        // it would break every site using it until the next renewal.
+        Some(a) if a.directory == crate::acme::STAGING_DIRECTORY => return flash_redirect(
+            &back,
+            "failed",
+            "Settings points Let's Encrypt at its staging directory, whose certificates browsers \
+             do not trust. Replacing this certificate with one would break the sites using it. \
+             Switch the directory to production first.",
+        ),
+        Some(_) => {}
+    }
+
+    match crate::acme::issue_and_store(&state.db, &names, &name).await {
+        Ok(_) => {
+            tracing::info!(cert = %name, names = %names.join(" "), "Uploaded certificate replaced by Let's Encrypt");
+            flash_redirect(
+                &back,
+                "success",
+                &format!("Replaced with a Let's Encrypt certificate for {}. It now renews automatically.",
+                         names.join(", ")),
+            )
+        }
+        Err(e) => flash_redirect(&back, "failed", &format!("{e}")),
+    }
+}
+
 // ─── get_cert_detail ─────────────────────────────────────
 
 /// GET /certs/{name} — everything the stored certificate says about itself.
@@ -421,6 +497,7 @@ pub async fn get_cert_detail(
     jar: SignedCookieJar,
     Viewer(session): Viewer,
     Path(name): Path<String>,
+    Query(flash): Query<FlashQuery>,
 ) -> Result<Response> {
 
     let row = sqlx::query!(
@@ -443,6 +520,8 @@ pub async fn get_cert_detail(
     ctx.insert("title",    &format!("Certificate: {}", row.name));
     ctx.insert("url",      "/certs");
     ctx.insert("name",     &row.name);
+    ctx.insert("result",   &flash.result.unwrap_or_default());
+    ctx.insert("msg",      &flash.msg.unwrap_or_default());
 
     // Renewal state. Without it there is nothing to distinguish a certificate
     // renewing quietly from one failing quietly, until it expires.
@@ -452,10 +531,23 @@ pub async fn get_cert_detail(
     ctx.insert("acme_next_attempt", &row.acme_next_attempt);
     ctx.insert("acme_failures",     &row.acme_failures);
 
+    // An uploaded certificate is never renewed. What switching it to Let's
+    // Encrypt would request, or why it cannot be, is worked out here so the
+    // page can say so before anyone presses anything.
+    let acme = crate::acme::config(&state.db).await?;
+    ctx.insert("acme_configured", &acme.is_some());
+    ctx.insert("acme_staging", &acme.is_some_and(|a| a.directory == crate::acme::STAGING_DIRECTORY));
+
     match row.cert_pem.as_deref() {
         Some(pem) if !pem.trim().is_empty() => {
             match inspect(&row.name, pem, row.key_pem.is_some_and(|k| !k.trim().is_empty())) {
-                Ok(detail) => ctx.insert("cert", &detail),
+                Ok(detail) => {
+                    match letsencrypt_names(&detail) {
+                        Ok(names) => ctx.insert("le_names", &names),
+                        Err(why)  => ctx.insert("le_blocker", &why),
+                    }
+                    ctx.insert("cert", &detail);
+                }
                 // Shown rather than redirected away from: a certificate that
                 // cannot be parsed is exactly the one an operator has come to
                 // this page to understand.
@@ -513,6 +605,10 @@ pub struct CertDetail {
     pub sig_alg:     String,
     pub key_type:    String,
     pub sans:        Vec<String>,
+    /// The DNS names among `sans`: what a Let's Encrypt replacement asks for.
+    pub dns_names:   Vec<String>,
+    /// Whether `sans` holds an IP address, which Let's Encrypt is not asked for.
+    pub has_ip_names: bool,
     pub fingerprint: String,
     pub chain_len:   usize,
     pub has_key:     bool,
@@ -539,11 +635,19 @@ pub fn inspect(name: &str, cert_pem: &str, has_key: bool) -> std::result::Result
         / 86_400;
 
     let mut sans = Vec::new();
+    let mut dns_names = Vec::new();
+    let mut has_ip_names = false;
     if let Ok(Some(ext)) = cert.subject_alternative_name() {
         for gn in &ext.value.general_names {
             match gn {
-                GeneralName::DNSName(n)   => sans.push((*n).to_string()),
-                GeneralName::IPAddress(b) => sans.push(render_ip(b)),
+                GeneralName::DNSName(n)   => {
+                    sans.push((*n).to_string());
+                    dns_names.push(n.to_lowercase());
+                }
+                GeneralName::IPAddress(b) => {
+                    sans.push(render_ip(b));
+                    has_ip_names = true;
+                }
                 GeneralName::RFC822Name(n) => sans.push(format!("email:{n}")),
                 GeneralName::URI(u)       => sans.push(format!("URI:{u}")),
                 _ => {}
@@ -570,10 +674,47 @@ pub fn inspect(name: &str, cert_pem: &str, has_key: bool) -> std::result::Result
         sig_alg:       algorithm_name(&cert.signature_algorithm.algorithm),
         key_type:      key_description(&cert),
         sans,
+        dns_names,
+        has_ip_names,
         fingerprint:   fingerprint(&pem.contents),
         chain_len,
         has_key,
     })
+}
+
+/// When the leaf certificate of a PEM chain expires, in seconds since the epoch.
+pub fn leaf_expiry(cert_pem: &str) -> Option<i64> {
+    let (_, pem) = x509_parser::pem::parse_x509_pem(cert_pem.as_bytes()).ok()?;
+    let (_, cert) = X509Certificate::from_der(&pem.contents).ok()?;
+    Some(cert.validity().not_after.timestamp())
+}
+
+/// The names a Let's Encrypt certificate replacing this one would be issued
+/// for: every DNS name it covers, so no site using it loses a name. Refused
+/// when Let's Encrypt cannot cover the same ground, because a replacement
+/// that dropped a name would break whatever relied on it.
+pub fn letsencrypt_names(d: &CertDetail) -> std::result::Result<Vec<String>, String> {
+    let mut names = d.dns_names.clone();
+    if names.is_empty()
+        && let Some(cn) = d.subject.common_name.as_deref()
+        && cn.contains('.') && !cn.contains(' ')
+    {
+        names.push(cn.to_lowercase());
+    }
+    names.dedup();
+    if names.is_empty() {
+        return Err("It names no domain to request a certificate for.".into());
+    }
+    if let Some(w) = names.iter().find(|n| n.starts_with('*')) {
+        return Err(format!(
+            "It covers the wildcard {w}, which Let's Encrypt issues only through a DNS-01 \
+             challenge, and EasyWAF does not implement that."
+        ));
+    }
+    if d.has_ip_names {
+        return Err("It also covers an IP address, which a Let's Encrypt replacement would drop.".into());
+    }
+    Ok(names)
 }
 
 /// Pull the named attributes out of a distinguished name.
@@ -644,13 +785,13 @@ fn render_ip(bytes: &[u8]) -> String {
 
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Build a certificate carrying every field the detail page shows, so the
     /// test asserts the mapping rather than a hand-pasted fixture that nobody
     /// can regenerate.
-    fn sample() -> (String, String) {
+    pub(crate) fn sample() -> (String, String) {
         use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, SanType};
 
         let mut params = CertificateParams::default();
@@ -670,6 +811,54 @@ mod tests {
         let key = KeyPair::generate().unwrap();
         let cert = params.self_signed(&key).unwrap();
         (cert.pem(), key.serialize_pem())
+    }
+
+    fn detail_for(sans: Vec<rcgen::SanType>, cn: Option<&str>) -> CertDetail {
+        use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair};
+        let mut params = CertificateParams::default();
+        let mut dn = DistinguishedName::new();
+        if let Some(cn) = cn {
+            dn.push(DnType::CommonName, cn);
+        }
+        params.distinguished_name = dn;
+        params.subject_alt_names = sans;
+        let key = KeyPair::generate().unwrap();
+        inspect("c", &params.self_signed(&key).unwrap().pem(), true).unwrap()
+    }
+
+    #[test]
+    fn lets_encrypt_is_asked_for_every_name_the_certificate_covers() {
+        use rcgen::SanType::DnsName;
+        let d = detail_for(vec![DnsName("WWW.Example.com".try_into().unwrap()),
+                                DnsName("example.com".try_into().unwrap())], Some("ignored.example"));
+        assert_eq!(letsencrypt_names(&d).unwrap(), ["www.example.com", "example.com"]);
+
+        let cn_only = detail_for(vec![], Some("old.example.com"));
+        assert_eq!(letsencrypt_names(&cn_only).unwrap(), ["old.example.com"],
+                   "a certificate with no alternative names falls back to its common name");
+    }
+
+    #[test]
+    fn lets_encrypt_is_not_asked_when_it_cannot_cover_the_same_names() {
+        use rcgen::SanType::{DnsName, IpAddress};
+        let wild = detail_for(vec![DnsName("*.example.com".try_into().unwrap())], None);
+        assert!(letsencrypt_names(&wild).unwrap_err().contains("wildcard"));
+
+        let ip = detail_for(vec![DnsName("example.com".try_into().unwrap()),
+                                 IpAddress(std::net::IpAddr::from([192, 0, 2, 1]))], None);
+        assert!(letsencrypt_names(&ip).unwrap_err().contains("IP address"));
+
+        let nameless = detail_for(vec![], Some("Example Ltd"));
+        assert!(letsencrypt_names(&nameless).is_err());
+    }
+
+    #[test]
+    fn a_leaf_expiry_is_read_from_the_first_certificate() {
+        let (pem, _) = sample();
+        let d = inspect("c", &pem, true).unwrap();
+        let at = leaf_expiry(&pem).unwrap();
+        assert_eq!((at - crate::clock::unix_now()) / 86_400, d.days_left);
+        assert!(leaf_expiry("not a certificate").is_none());
     }
 
     #[test]

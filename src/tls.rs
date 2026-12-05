@@ -339,6 +339,8 @@ pub async fn reload(db: &SqlitePool) -> Result<usize> {
         *slot = map;
     }
     tracing::info!(sites = count, "TLS: certificate map reloaded");
+    // What is served just changed, so what the navigation warns about may have.
+    crate::cert_watch::refresh(db).await;
     Ok(count)
 }
 

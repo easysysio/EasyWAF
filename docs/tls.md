@@ -47,6 +47,38 @@ not, and when the next attempt is due.
 
 A renewal re-requests **every name the certificate was issued for**.
 
+Only certificates issued here renew. An **uploaded** certificate is marked
+*manual* in the list, and EasyWAF never replaces it on its own.
+
+### Switching an uploaded certificate to Let's Encrypt
+
+An uploaded certificate's page offers **Renew automatically with Let's
+Encrypt**. EasyWAF requests a Let's Encrypt certificate for every name the
+uploaded one covers, stores it under the same name, so every site using it
+keeps using it, and renews it from then on like any other.
+
+The old certificate is replaced only once the new one is issued, so a request
+that fails changes nothing. The page lists the names before you press it, and
+says instead why it cannot be done when:
+
+- no Let's Encrypt contact address is set;
+- the directory is **staging**. Its certificates are not trusted, and replacing
+  a working certificate with one would break the sites using it;
+- the certificate covers a wildcard or an IP address, which a Let's Encrypt
+  replacement could not cover in the same way.
+
+### Expiry warnings
+
+The **Certificates** menu shows a red count when a certificate served by an
+enabled site, or by the management interface, has expired. It shows an amber
+count when one has fewer than 14 days left. That is well inside the 30 days at
+which Let's Encrypt certificates renew, so an amber count means an uploaded
+certificate, or a renewal that keeps failing.
+
+The Certificates page lists each one with the sites that serve it, and the
+table marks expired and expiring certificates. A certificate nothing serves is
+not counted: an old one left in the list is not an outage.
+
 !!! note "Start with the staging directory"
     Let's Encrypt's production rate limits punish retry loops. The staging
     directory issues untrusted certificates with far looser limits — get the

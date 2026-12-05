@@ -1422,4 +1422,139 @@ mod tests {
         assert!(Static::get("../Cargo.toml").is_none());
         assert!(Static::get("/etc/passwd").is_none());
     }
+
+    #[test]
+    fn a_certificate_in_use_that_expired_is_flagged_in_the_menu_and_the_list() {
+        let tera = tera().expect("templates should build");
+        let mut ctx = tera::Context::new();
+        ctx.insert("username", "t");
+        ctx.insert("title", "Certificate Management");
+        ctx.insert("url", "/certs");
+        ctx.insert("is_admin", &true);
+        ctx.insert("result", "");
+        ctx.insert("msg", "");
+        ctx.insert("soon_days", &crate::cert_watch::SOON_DAYS);
+        ctx.insert("certs_expired", &1);
+        ctx.insert("certs_expiring", &1);
+        ctx.insert("cert_problems", &vec![
+            crate::cert_watch::Problem { cert: "shop".into(), used_by: vec!["Shop".into(), "Blog".into()],
+                                         expired: true, days_left: 0, days_ago: 3 },
+            crate::cert_watch::Problem { cert: "api".into(), used_by: vec!["API".into()],
+                                         expired: false, days_left: 5, days_ago: 0 },
+        ]);
+        ctx.insert("certs", &vec![
+            serde_json::json!({ "id": 1, "name": "shop", "domain": "shop.example.com",
+                "not_before": "x", "not_after": "y", "days_left": -4, "auto_renew": false,
+                "used_by": ["Shop", "Blog"], "is_management": false }),
+            serde_json::json!({ "id": 2, "name": "api", "domain": "api.example.com",
+                "not_before": "x", "not_after": "y", "days_left": 5, "auto_renew": true,
+                "used_by": ["API"], "is_management": false }),
+            serde_json::json!({ "id": 3, "name": "old", "domain": null,
+                "not_before": null, "not_after": null, "days_left": null, "auto_renew": false,
+                "used_by": [], "is_management": false }),
+        ]);
+        let html = tera.render("certs.html", &ctx)
+            .unwrap_or_else(|e| panic!("certs.html failed to render: {e:#?}"));
+
+        assert!(html.contains("title=\"1 certificate in use expired\">1</span>"), "the menu does not show the expired certificate");
+        assert!(html.contains("title=\"1 certificate in use expiring soon\">1</span>"), "Certificate Manager does not show the expiring one");
+        assert!(html.contains("expired 3 days ago."), "the list does not say when it expired");
+        assert!(html.contains("Served by Shop, Blog."), "the list does not name the sites affected");
+        assert!(html.contains("expires in 5 days."));
+        assert!(html.contains("label-danger\">expired</span>"), "the table does not mark the expired certificate");
+        assert!(html.contains("5 days left</span>"));
+        assert_eq!(html.matches(">automatic</span>").count(), 1);
+        assert_eq!(html.matches(">manual</a>").count(), 2);
+    }
+
+    #[test]
+    fn nothing_in_use_expiring_puts_nothing_in_the_menu() {
+        let tera = tera().expect("templates should build");
+        let mut ctx = tera::Context::new();
+        ctx.insert("username", "t");
+        ctx.insert("title", "Certificate Management");
+        ctx.insert("url", "/certs");
+        ctx.insert("result", "");
+        ctx.insert("msg", "");
+        ctx.insert("soon_days", &crate::cert_watch::SOON_DAYS);
+        ctx.insert("cert_problems", &Vec::<crate::cert_watch::Problem>::new());
+        ctx.insert("certs", &Vec::<serde_json::Value>::new());
+        let html = tera.render("certs.html", &ctx).unwrap();
+        assert!(!html.contains("in use expired") && !html.contains("in use expiring"));
+    }
+
+    /// The certificate page for an uploaded certificate, under one ACME setup.
+    fn uploaded_certificate_page(configured: bool, staging: bool) -> String {
+        let tera = tera().expect("templates should build");
+        let (pem, _) = crate::routes::certs::tests::sample();
+        let detail = crate::routes::certs::inspect("shop", &pem, true).unwrap();
+        let mut ctx = tera::Context::new();
+        ctx.insert("username", "t");
+        ctx.insert("title", "Certificate: shop");
+        ctx.insert("url", "/certs");
+        ctx.insert("is_admin", &true);
+        ctx.insert("name", "shop");
+        ctx.insert("result", "");
+        ctx.insert("msg", "");
+        ctx.insert("acme_domain", &Option::<String>::None);
+        ctx.insert("acme_failures", &0);
+        ctx.insert("acme_configured", &configured);
+        ctx.insert("acme_staging", &staging);
+        match crate::routes::certs::letsencrypt_names(&detail) {
+            Ok(n)  => ctx.insert("le_names", &n),
+            Err(e) => ctx.insert("le_blocker", &e),
+        }
+        ctx.insert("cert", &detail);
+        tera.render("cert_detail.html", &ctx)
+            .unwrap_or_else(|e| panic!("cert_detail.html failed to render: {e:#?}"))
+    }
+
+    #[test]
+    fn an_uploaded_certificate_says_why_it_cannot_switch_to_lets_encrypt() {
+        // The sample covers an IP address as well as a name.
+        let html = uploaded_certificate_page(true, false);
+        assert!(html.contains("cannot renew it"), "an uploaded certificate does not say it is never renewed");
+        assert!(html.contains("which a Let&#x27;s Encrypt replacement would drop"),
+                "the reason it cannot be switched is not given");
+        assert!(!html.contains("/letsencrypt\""), "a switch that would drop a name was offered");
+    }
+
+    #[test]
+    fn the_switch_is_offered_only_once_production_lets_encrypt_is_set_up() {
+        let tera = tera().expect("templates should build");
+        let render = |configured: bool, staging: bool| {
+            let mut ctx = tera::Context::new();
+            for (k, v) in [("username", "t"), ("title", "Certificate: www"), ("url", "/certs"), ("name", "www"),
+                           ("result", ""), ("msg", "")] {
+                ctx.insert(k, v);
+            }
+            ctx.insert("is_admin", &true);
+            ctx.insert("acme_domain", &Option::<String>::None);
+            ctx.insert("acme_failures", &0);
+            ctx.insert("acme_configured", &configured);
+            ctx.insert("acme_staging", &staging);
+            ctx.insert("le_names", &["www.example.com", "example.com"]);
+            ctx.insert("cert", &serde_json::json!({
+                "name": "www", "subject": { "is_empty": true }, "issuer": { "is_empty": true },
+                "not_before": "a", "not_after": "b", "days_left": 40, "expired": false,
+                "not_yet_valid": false, "self_signed": false, "serial": "01", "sig_alg": "x",
+                "key_type": "x", "sans": ["www.example.com", "example.com"],
+                "dns_names": ["www.example.com", "example.com"], "has_ip_names": false,
+                "fingerprint": "ff", "chain_len": 2, "has_key": true }));
+            tera.render("cert_detail.html", &ctx)
+                .unwrap_or_else(|e| panic!("cert_detail.html failed to render: {e:#?}"))
+        };
+        let ready = render(true, false);
+        assert!(ready.contains("action=\"/certs/www/letsencrypt\""), "the switch is not offered");
+        assert!(ready.contains("<code>www.example.com</code>") && ready.contains("<code>example.com</code>"),
+                "the names that would be requested are not listed");
+
+        let staging = render(true, true);
+        assert!(!staging.contains("/letsencrypt\""), "a staging switch was offered");
+        assert!(staging.contains("<strong>staging</strong>"));
+
+        let unset = render(false, false);
+        assert!(!unset.contains("/letsencrypt\""), "a switch was offered with no ACME account");
+        assert!(unset.contains("set a Let's Encrypt contact address"));
+    }
 }

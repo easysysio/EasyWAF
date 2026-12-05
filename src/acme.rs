@@ -660,6 +660,9 @@ pub fn spawn_renewal_task(db: SqlitePool) {
     tokio::spawn(async move {
         loop {
             renew_due(&db).await;
+            // Hourly as well as on every reload, so a change made some other
+            // way — a configuration import — is not missed for long.
+            crate::cert_watch::refresh(&db).await;
             tokio::time::sleep(SWEEP_INTERVAL).await;
         }
     });

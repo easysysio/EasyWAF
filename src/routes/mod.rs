@@ -48,6 +48,9 @@ pub fn who_context(ctx: &mut tera::Context, session: &crate::auth::SessionData) 
     let (upgrade, to) = crate::routes::updates::upgrade_waiting();
     ctx.insert("upgrade_waiting", &upgrade);
     ctx.insert("upgrade_to", &to);
+    let (expired, expiring) = crate::cert_watch::counts();
+    ctx.insert("certs_expired", &expired);
+    ctx.insert("certs_expiring", &expiring);
 }
 
 // ─── flash_redirect ──────────────────────────────────────

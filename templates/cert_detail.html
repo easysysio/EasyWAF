@@ -4,6 +4,18 @@
 
 <p><a href="/certs"><i class="fa fa-arrow-left"></i> Back to Certificates</a></p>
 
+{% if result == "failed" %}
+<div class="alert alert-danger alert-dismissible">
+    <button type="button" class="close" data-dismiss="alert">&times;</button>
+    {{ msg }}
+</div>
+{% elif result == "success" %}
+<div class="alert alert-success alert-dismissible">
+    <button type="button" class="close" data-dismiss="alert">&times;</button>
+    {{ msg }}
+</div>
+{% endif %}
+
 {% if parse_error %}
 <div class="alert alert-danger">
     <strong>This certificate could not be read.</strong> {{ parse_error }}
@@ -25,8 +37,9 @@
 {% elif cert.days_left < 30 %}
 <div class="alert alert-warning">
     <i class="fa fa-clock-o"></i>
-    <strong>Expires in {{ cert.days_left }} days.</strong> Replace it under
-    Certificates before then.
+    <strong>Expires in {{ cert.days_left }} days.</strong>
+    {% if acme_domain %}EasyWAF renews it automatically — Automatic renewal below shows how that is going.
+    {% else %}Replace it before then, or have EasyWAF renew it — see Automatic renewal below.{% endif %}
 </div>
 {% endif %}
 
@@ -152,6 +165,55 @@
                     That leaves four weeks of retries before anything expires — so a failure
                     here is something to look into, not an emergency.
                 </p>
+            </div>
+        </div>
+        {% else %}
+        <div class="panel panel-default">
+            <div class="panel-heading"><h4>Automatic renewal</h4></div>
+            <div class="panel-body">
+                <p>
+                    <span class="label label-default">manual</span>
+                    This certificate was uploaded, so EasyWAF cannot renew it: when it
+                    expires, every site using it stops working until it is replaced.
+                </p>
+                {% if le_blocker %}
+                <p class="text-muted">
+                    Let's Encrypt cannot replace it. {{ le_blocker }} Upload its
+                    replacement here, under the same name, before it expires.
+                </p>
+                {% elif not acme_configured %}
+                <p class="text-muted">
+                    To have EasyWAF renew it instead, set a Let's Encrypt contact address
+                    under <a href="/settings">Settings</a> first.
+                </p>
+                {% elif acme_staging %}
+                <p class="text-muted">
+                    Settings points Let's Encrypt at its <strong>staging</strong> directory,
+                    whose certificates browsers do not trust. Switch the directory to
+                    production under <a href="/settings">Settings</a> before replacing a
+                    certificate that sites use.
+                </p>
+                {% else %}
+                <p>
+                    EasyWAF can replace it with a Let's Encrypt certificate for the same
+                    names, stored under the same name, and renew that automatically from
+                    then on:
+                </p>
+                <ul class="list-unstyled">
+                    {% for n in le_names %}<li><code>{{ n }}</code></li>{% endfor %}
+                </ul>
+                <p class="help-block">
+                    Each name has to resolve to this host from the public internet, with
+                    port 80 open to it. The current certificate is replaced only once the
+                    new one is issued, so a failed request changes nothing.
+                </p>
+                <form class="admin-only" method="post" action="/certs/{{ name | urlencode }}/letsencrypt"
+                      onsubmit="var b = this.querySelector('button'); b.disabled = true; b.innerHTML = '<i class=\'fa fa-spinner fa-spin\'></i> Requesting — this can take a minute or two';">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa fa-refresh"></i> Renew automatically with Let's Encrypt
+                    </button>
+                </form>
+                {% endif %}
             </div>
         </div>
         {% endif %}

@@ -138,9 +138,26 @@
                     </ul>
                 </li>
                 <li>
-                    <a href="#"><i class="fa fa-certificate fa-fw"></i> Certificates <span class="fa arrow"></span></a>
+                    {# Expired outranks expiring: a site that is down now comes before
+                       one that will be. Counted over certificates something serves,
+                       not every one stored. #}
+                    {% set certs_expired = certs_expired | default(value=0) %}
+                    {% set certs_expiring = certs_expiring | default(value=0) %}
+                    <a href="#"><i class="fa fa-certificate fa-fw"></i> Certificates
+                        {% if certs_expired > 0 %}
+                        <span class="label label-danger" title="{{ certs_expired }} certificate{{ certs_expired | pluralize }} in use expired">{{ certs_expired }}</span>
+                        {% elif certs_expiring > 0 %}
+                        <span class="label label-warning" title="{{ certs_expiring }} certificate{{ certs_expiring | pluralize }} in use expiring soon">{{ certs_expiring }}</span>
+                        {% endif %}
+                        <span class="fa arrow"></span></a>
                     <ul class="nav nav-second-level">
-<li><a href="/certs"><i class="fa fa-certificate"></i> Certificate Manager</a></li>
+<li><a href="/certs"><i class="fa fa-certificate"></i> Certificate Manager
+                            {% if certs_expired > 0 %}
+                            <span class="label label-danger" title="{{ certs_expired }} certificate{{ certs_expired | pluralize }} in use expired">{{ certs_expired }}</span>
+                            {% endif %}
+                            {% if certs_expiring > 0 %}
+                            <span class="label label-warning" title="{{ certs_expiring }} certificate{{ certs_expiring | pluralize }} in use expiring soon">{{ certs_expiring }}</span>
+                            {% endif %}</a></li>
                     </ul>
                 </li>
                 <li>

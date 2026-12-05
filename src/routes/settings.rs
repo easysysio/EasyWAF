@@ -407,6 +407,7 @@ pub async fn post_settings_update(
     // from two forms is a setting one of them resets.
 
     crate::settings::set(&state.db, KEY_MANAGEMENT_CERT, &mgmt).await?;
+    crate::cert_watch::refresh(&state.db).await;
     crate::settings::set(&state.db, KEY_TLS_PROFILE, profile.as_str()).await?;
 
     // Stored normalised: the names rustls knows, in its own preference order,

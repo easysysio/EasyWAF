@@ -17,6 +17,7 @@ mod cert;
 mod challenge;
 mod crs_tests;
 mod set_check;
+mod cert_watch;
 mod channel;
 mod clock;
 mod config;
@@ -306,6 +307,7 @@ async fn main() {
         .route("/certs/acme",            post(routes::certs::post_cert_acme))
         .route("/certs/{name}",          get(routes::certs::get_cert_detail))
         .route("/certs/{name}/delete",   post(routes::certs::post_cert_delete))
+        .route("/certs/{name}/letsencrypt", post(routes::certs::post_cert_letsencrypt))
         .route("/policy",                get(routes::policy::get_policies))
         .route("/policy/new",            get(routes::policy::get_policy_new).layer(rule_page()))
         .route("/policy/create",         post(routes::policy::post_policy_create))
