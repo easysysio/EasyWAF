@@ -19,6 +19,7 @@
 
 use sqlx::SqlitePool;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
@@ -37,23 +38,36 @@ struct Seen {
     checked: Option<Instant>,
 }
 
-/// One value for the process. There is one database, and a module that read a
-/// different number from another would cache against a different version of
-/// the same configuration.
-static SEEN: OnceLock<Mutex<Seen>> = OnceLock::new();
+/// One value per database file, shared by every module, so no module caches
+/// against a different version of the same configuration than another. The
+/// appliance has one database; tests open one each and run side by side, and
+/// a number read from one must never be served for another.
+static SEEN: OnceLock<Mutex<HashMap<PathBuf, Seen>>> = OnceLock::new();
 
-fn seen() -> &'static Mutex<Seen> {
-    SEEN.get_or_init(|| Mutex::new(Seen { value: 0, checked: None }))
+fn seen() -> std::sync::MutexGuard<'static, HashMap<PathBuf, Seen>> {
+    let cell = SEEN.get_or_init(|| Mutex::new(HashMap::new()));
+    match cell.lock() {
+        Ok(s)  => s,
+        Err(p) => p.into_inner(),
+    }
+}
+
+/// The entry for one database, made on first use.
+fn entry<'a>(all: &'a mut HashMap<PathBuf, Seen>, file: &Path) -> &'a mut Seen {
+    if !all.contains_key(file) {
+        all.insert(file.to_path_buf(), Seen { value: 0, checked: None });
+    }
+    all.get_mut(file).expect("inserted above")
 }
 
 /// The configuration generation, read from the database at most once per
 /// [`MAX_AGE`].
 pub async fn current(db: &SqlitePool) -> u64 {
+    let options = db.connect_options();
+    let file = options.get_filename();
     {
-        let mut s = match seen().lock() {
-            Ok(s)  => s,
-            Err(p) => p.into_inner(),
-        };
+        let mut all = seen();
+        let s = entry(&mut all, file);
         match s.checked {
             Some(at) if at.elapsed() < MAX_AGE => return s.value,
             // Claimed before reading, so this request is the only one that
@@ -75,10 +89,8 @@ pub async fn current(db: &SqlitePool) -> u64 {
     .fetch_one(db)
     .await;
 
-    let mut s = match seen().lock() {
-        Ok(s)  => s,
-        Err(p) => p.into_inner(),
-    };
+    let mut all = seen();
+    let s = entry(&mut all, file);
     match read {
         Ok(v)  => s.value = v as u64,
         // The last value is kept and the attempt still counts as a check, so a
@@ -185,6 +197,35 @@ mod tests {
         assert_eq!(*returned, "before the write", "the caller still gets what it read");
         assert_eq!(c.get(7, 1).as_deref(), Some(&"after the write"),
                    "the stale read replaced the fresh one");
+    }
+
+    /// Two databases in one process each keep their own generation. Tests open
+    /// one database apiece and run side by side, and a value read from one
+    /// served for another let a test see a configuration it had not written.
+    #[tokio::test]
+    async fn each_database_keeps_its_own_generation() {
+        let open = |tag: &str| {
+            let path = std::env::temp_dir()
+                .join(format!("easywaf-generation-{tag}-{}.db", std::process::id()));
+            for sfx in ["", "-wal", "-shm"] { let _ = std::fs::remove_file(format!("{}{sfx}", path.display())); }
+            path
+        };
+        let (pa, pb) = (open("a"), open("b"));
+        let a = crate::db::init(&format!("sqlite://{}", pa.display())).await;
+        let b = crate::db::init(&format!("sqlite://{}", pb.display())).await;
+        sqlx::query("UPDATE config_generation SET value = 100 WHERE id = 1").execute(&a).await.unwrap();
+        sqlx::query("UPDATE config_generation SET value = 200 WHERE id = 1").execute(&b).await.unwrap();
+
+        // Read back to back, well inside one MAX_AGE.
+        assert_eq!(current(&a).await, 100);
+        assert_eq!(current(&b).await, 200, "one database was given another's generation");
+        assert_eq!(current(&a).await, 100);
+
+        a.close().await;
+        b.close().await;
+        for p in [pa, pb] {
+            for sfx in ["", "-wal", "-shm"] { let _ = std::fs::remove_file(format!("{}{sfx}", p.display())); }
+        }
     }
 
     /// Every write to what inspection reads must move the counter — this is the

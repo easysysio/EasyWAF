@@ -2226,8 +2226,9 @@ mod policy_lists {
 
         sqlx::query("INSERT INTO policy_values (policy_id, name, value) VALUES (?, 'allowed_methods', 'GET PROPFIND')")
             .bind(policy).execute(&db).await.unwrap();
-        // The configuration is read again once its generation has moved on.
-        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        // The configuration is read again once its generation has moved on,
+        // which is checked at most once per MAX_AGE.
+        tokio::time::sleep(crate::modules::generation::MAX_AGE + std::time::Duration::from_millis(100)).await;
         assert!(hits(waf.inspect(&ctx("PROPFIND")).await).is_empty(), "the policy's own list was not read");
         assert_eq!(hits(waf.inspect(&ctx("POST")).await), ["method"]);
         db.close().await;

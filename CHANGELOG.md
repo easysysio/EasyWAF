@@ -15,6 +15,7 @@ Version bumps and tags are created only after explicit approval.
 
 ### Changed
 - `pin-project-lite` moves to 0.2.19, since 0.2.17 was yanked, so `cargo audit` is clean again.
+- The configuration generation is cached per database file, so tests running side by side no longer read each other's and fail at random.
 
 ## [1.7.8] — 2026-12-01
 
