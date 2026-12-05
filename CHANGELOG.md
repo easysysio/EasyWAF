@@ -13,6 +13,9 @@ Version bumps and tags are created only after explicit approval.
 - An uploaded certificate can be switched to Let's Encrypt from its page: EasyWAF issues a replacement for the same names under the same name, and renews it automatically from then on.
 - The certificate list shows whether each certificate renews automatically or manually, and marks expired and expiring ones.
 
+### Changed
+- `pin-project-lite` moves to 0.2.19, since 0.2.17 was yanked, so `cargo audit` is clean again.
+
 ## [1.7.8] — 2026-12-01
 
 ### Security
