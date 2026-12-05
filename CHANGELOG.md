@@ -6,7 +6,7 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
-## [Unreleased]
+## [1.7.9] — 2026-12-05
 
 ### Added
 - The Certificates menu shows how many certificates in use have expired (red) or have fewer than 14 days left (amber), and the Certificates page lists each with the sites serving it.

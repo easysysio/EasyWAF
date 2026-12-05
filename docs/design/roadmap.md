@@ -52,6 +52,7 @@ next minor, so a release's notes stay about its feature.
 | 1.7.6 | New installations keep 30 days of traffic, and every push runs clippy and `cargo audit` — **released 2026-11-15** |
 | 1.7.7 | The unmaintained `chrono` crates are gone: times are handled with `time` — **released 2026-11-18** |
 | 1.7.8 | `cookie` and `url` updated for their security advisories — **released 2026-12-01** |
+| 1.7.9 | Expired and expiring certificates are flagged in the menu, and an uploaded certificate can switch to Let's Encrypt renewal — **released 2026-12-05** |
 | 1.8.0 | Configuration sync between nodes — HA (see [ha-config-sync.md](ha-config-sync.md)) |
 | 1.9.0 | Learning and hardening modes — URL allowlisting (see [url-learning.md](url-learning.md)) |
 
