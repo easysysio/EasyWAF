@@ -6,6 +6,11 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
+## [Unreleased]
+
+### Security
+- `serde_json` moves to 1.0.157 (RUSTSEC-2026-0650, RUSTSEC-2026-0649); the first matters because the WAF parses JSON request bodies from clients, where crafted input could overflow the stack.
+
 ## [1.7.9] — 2026-12-05
 
 ### Added
