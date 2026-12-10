@@ -32,6 +32,8 @@ Current allocation:
 | 933xxx | PHP injection | `933-php.rules.toml` |
 | 941xxx | Cross-site scripting | `941-xss.rules.toml` |
 | 942xxx | SQL injection | `942-sqli.rules.toml` |
+| 3000000 + Snort sid | Snort community rules: web applications, servers | `3010-snort-web-apps.rules.toml`, `3020-snort-servers.rules.toml` |
+| 4000000000000 + CVE year × 10⁸ + number × 10 + request | Nuclei CVE templates | `4010-nuclei-cves.rules.toml` |
 
 CRS itself occupies up to roughly 980000, so **EasyWAF-specific sets that have
 no CRS counterpart — WordPress, and whatever follows — must be allocated a band

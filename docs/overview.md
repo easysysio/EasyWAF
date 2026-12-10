@@ -66,7 +66,8 @@ inspected.
   file inclusion, remote code execution, PHP, protocol enforcement and scanner
   detection — rebuilt from each CRS release; optional sets for WordPress,
   Apache, Java, IIS, Node.js, credential files, exploit probes, web shells and
-  bots; and four optional sets of ET Open's exploit rules, rebuilt daily.
+  bots; and optional sets converted from ET Open, the Snort community rules
+  and Nuclei's CVE templates, each rebuilt from its upstream's releases.
 - Anomaly scoring: each matching rule adds to a score, and the request is
   blocked when the score reaches the policy's threshold. Some rules block
   outright.

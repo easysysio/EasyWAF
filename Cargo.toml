@@ -161,6 +161,8 @@ assets = [
     # For a server building rule sets from ModSecurity's, with `easywaf test-crs`.
     ["scripts/modsec2easywaf.py",     "/usr/share/easywaf/modsec2easywaf.py",   "644"],
     ["scripts/suricata2easywaf.py",   "/usr/share/easywaf/suricata2easywaf.py", "644"],
+    ["scripts/snort2easywaf.py",      "/usr/share/easywaf/snort2easywaf.py",    "644"],
+    ["scripts/nuclei2easywaf.py",     "/usr/share/easywaf/nuclei2easywaf.py",   "644"],
     ["CHANGELOG.md",                  "/usr/share/doc/easywaf/CHANGELOG.md",    "644"],
 ]
 
@@ -197,5 +199,7 @@ assets = [
     { source = "packaging/service-account.sh", dest = "/usr/lib/easywaf/service-account",    mode = "755" },
     { source = "scripts/modsec2easywaf.py",  dest = "/usr/share/easywaf/modsec2easywaf.py", mode = "644" },
     { source = "scripts/suricata2easywaf.py", dest = "/usr/share/easywaf/suricata2easywaf.py", mode = "644" },
+    { source = "scripts/snort2easywaf.py",   dest = "/usr/share/easywaf/snort2easywaf.py",  mode = "644" },
+    { source = "scripts/nuclei2easywaf.py",  dest = "/usr/share/easywaf/nuclei2easywaf.py", mode = "644" },
     { source = "CHANGELOG.md",               dest = "/usr/share/doc/easywaf/CHANGELOG.md", mode = "644" },
 ]

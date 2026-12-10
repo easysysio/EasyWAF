@@ -8,6 +8,9 @@ Version bumps and tags are created only after explicit approval.
 
 ## [Unreleased]
 
+### Added
+- Optional rule sets converted from the Snort community rules (web application and server attacks, about 440 rules) and from Nuclei's high and critical CVE templates (about 1,700 rules), with the converters `snort2easywaf.py` and `nuclei2easywaf.py` that rebuild them shipped in the packages.
+
 ### Changed
 - Clicking an hour on the dashboard's requests chart zooms that chart into the hour's minutes, with links back to the 24 hours and on to the hour's requests in Traffic Monitor.
 

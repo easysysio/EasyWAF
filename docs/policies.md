@@ -188,6 +188,25 @@ published. Together the four cost about 77 µs per request. They overlap the
 basic sets in places — an injection both recognise scores in both — so a
 policy holding them may want a higher threshold.
 
+**The Snort and Nuclei sets** are three more optional sets, rebuilt from each
+upstream release and checked against the same ordinary requests:
+
+| Set | Rules | What it catches |
+|---|---|---|
+| Snort: web application attacks | about 300 | Injection, traversal and command execution against named applications, appliances and CGI scripts, from the Snort community rules |
+| Snort: server attacks | about 140 | IIS, Apache and Tomcat flaws, Log4Shell and Shellshock, SQL Server procedures, backdoors on a web port |
+| Nuclei: CVE exploits | about 1,700 | The exploit request of each high and critical Nuclei CVE template — what mass scanners send |
+
+A Snort rule's number is 3000000 plus its Snort signature id. Only rules whose
+class is an attack on the server are taken: Snort's "access" rules, which see a
+request for a path such as `/upload.php`, would score sites that serve exactly
+that. A Nuclei rule matches every literal part of the template's request — the
+path, the body, the header carrying the payload — so it recognises that exploit
+as the template sends it, and is numbered by its CVE: CVE-2021-26084 is
+4202100260840. Each rule scores 10, enough to block on its own. The Snort sets
+need EasyWAF 1.6.0, the Nuclei set 1.3.0; together they cost about 0.1 ms per
+request.
+
 Take a whole set by ticking its heading: it is recorded as a set and offered an
 update when the channel publishes a newer version. Open the heading and tick
 rules individually to take only those — single rules are copies, and nothing will
