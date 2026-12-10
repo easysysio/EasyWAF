@@ -6,7 +6,7 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
-## [Unreleased]
+## [1.7.11] — 2026-12-10
 
 ### Fixed
 - Clicking an hour on the dashboard or Traffic Monitor chart zooms the Traffic Monitor chart into that hour's minutes, and its bars are labelled in your own time zone as the dashboard's are, rather than in UTC.
