@@ -93,6 +93,8 @@ pub struct TrafficStats {
 
 #[derive(Debug, Serialize)]
 pub struct HourBucket {
+    /// Where the bar starts, in UTC: "YYYY-MM-DD HH:00" for an hour, or
+    /// "YYYY-MM-DD HH:MM" for a minute when the chart is zoomed into one hour.
     pub hour:    String,
     pub total:   i64,
     pub blocked: i64,
@@ -172,7 +174,7 @@ pub async fn get_traffic(
     let exclusions = fetch_exclusions(&state).await?;
     let events = fetch_events(&state, &exclusions, &cutoff, &site_sel, &blocked_sel, &hour_sel).await?;
     let stats  = fetch_stats(&state, &cutoff, &site_sel, &blocked_sel, &hour_sel).await?;
-    let chart  = fetch_chart(&state, &cutoff, &site_sel, &blocked_sel).await?;
+    let chart  = fetch_chart(&state, &cutoff, &site_sel, &blocked_sel, &hour_sel).await?;
 
     let mut ctx = Context::new();
     crate::routes::who_context(&mut ctx, &session);
@@ -389,20 +391,24 @@ async fn fetch_stats(
 
 // ─── fetch_chart ─────────────────────────────────────────
 
-/// Per-hour request/block counts for the Chart.js bar chart.
+/// Request/block counts for the Chart.js bar chart: one bar per hour of the
+/// window, or, with an hour selected, one bar per minute of that hour.
 ///
-/// Note what this does *not* take: the hour filter. Narrowing the chart to the
-/// hour someone just clicked would leave a single bar and no way back — the
-/// chart is how the hour is chosen, so it has to keep showing the others. The
-/// selected hour is highlighted in the page instead.
+/// The selected hour zooms the chart rather than leaving the whole window in
+/// it, so the bar someone clicked opens up into its minutes. The way back is
+/// the banner's "Show the whole window" link.
 async fn fetch_chart(
     state:   &AppState,
     cutoff:  &str,
     site:    &str,
     blocked: &str,
+    hour:    &str,
 ) -> Result<Vec<HourBucket>> {
-    let mut qb: QueryBuilder<sqlx::Sqlite> = QueryBuilder::new(
-        "SELECT strftime('%Y-%m-%d %H:00', te.timestamp) AS hour,
+    let bucket = if hour.is_empty() { "%Y-%m-%d %H:00" } else { "%Y-%m-%d %H:%M" };
+    let mut qb: QueryBuilder<sqlx::Sqlite> = QueryBuilder::new("SELECT strftime('");
+    qb.push(bucket);
+    qb.push(
+        "', te.timestamp) AS hour,
                 COUNT(*) AS total,
                 SUM(CASE WHEN te.blocked = 1 THEN 1 ELSE 0 END) AS blocked,
                 SUM(CASE WHEN te.blocked = 0 AND te.detection IS NOT NULL
@@ -418,19 +424,38 @@ async fn fetch_chart(
     // choosing Blocked Only changed the table underneath a graph that carried
     // on showing everything — two answers to one question on one page.
     apply_blocked_filter(&mut qb, blocked);
+    apply_hour_filter(&mut qb, hour);
 
     qb.push(" GROUP BY hour ORDER BY hour ASC");
 
     let rows: Vec<HourRow> = qb.build_query_as().fetch_all(&state.db).await?;
 
-    Ok(rows.into_iter().filter_map(|r| {
+    let buckets = rows.into_iter().filter_map(|r| {
         r.hour.map(|h| HourBucket {
             hour:     h,
             total:    r.total,
             blocked:  r.blocked.unwrap_or(0),
             detected: r.detected.unwrap_or(0),
         })
-    }).collect())
+    }).collect();
+    Ok(if hour.is_empty() { buckets } else { every_minute(hour, buckets) })
+}
+
+/// All sixty minutes of `hour`, the quiet ones as empty bars, so the zoomed
+/// chart spans the whole hour instead of closing up around the busy minutes.
+/// Anything but the start of an hour keeps the buckets as they are.
+fn every_minute(hour: &str, buckets: Vec<HourBucket>) -> Vec<HourBucket> {
+    let Some(start) = crate::clock::parse_utc(hour, crate::clock::SQL_MINUTE)
+        .filter(|t| t.minute() == 0) else {
+        return buckets;
+    };
+    let mut found: std::collections::HashMap<String, HourBucket> =
+        buckets.into_iter().map(|b| (b.hour.clone(), b)).collect();
+    (0..60).map(|m| {
+        let key = crate::clock::format(start + crate::clock::Duration::minutes(m),
+                                       crate::clock::SQL_MINUTE);
+        found.remove(&key).unwrap_or(HourBucket { hour: key, total: 0, blocked: 0, detected: 0 })
+    }).collect()
 }
 
 // ─── Filter helpers ──────────────────────────────────────
@@ -583,6 +608,23 @@ mod filter_tests {
         let c = clause("", "2026-09-08 14:00");
         assert!(c.contains("strftime('%Y-%m-%d %H:00', te.timestamp)"),
                 "the hour filter does not match the chart's grouping: {c}");
+    }
+
+    #[test]
+    fn a_zoomed_hour_has_all_sixty_minutes() {
+        let busy = HourBucket { hour: "2026-09-08 14:07".into(), total: 5, blocked: 2, detected: 1 };
+        let minutes = every_minute("2026-09-08 14:00", vec![busy]);
+        assert_eq!(minutes.len(), 60);
+        assert_eq!(minutes[0].hour, "2026-09-08 14:00");
+        assert_eq!(minutes[59].hour, "2026-09-08 14:59");
+        assert_eq!((minutes[7].total, minutes[7].blocked, minutes[7].detected), (5, 2, 1));
+        assert_eq!(minutes.iter().map(|b| b.total).sum::<i64>(), 5);
+    }
+
+    #[test]
+    fn only_the_start_of_an_hour_is_zoomed() {
+        assert!(every_minute("not an hour", Vec::new()).is_empty());
+        assert!(every_minute("2026-09-08 14:30", Vec::new()).is_empty());
     }
 
     #[test]

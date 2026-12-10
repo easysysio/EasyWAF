@@ -309,6 +309,7 @@ mod tests {
         ctx.insert("sel_site",    "");
         ctx.insert("sel_blocked", "");
         ctx.insert("sel_hours",   &24);
+        ctx.insert("sel_hour",    "");
         ctx.insert("result",      "success");
         ctx.insert("msg",         "Rule excluded.");
 

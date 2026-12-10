@@ -111,7 +111,8 @@
 {% if chart %}
 <div class="panel panel-default" style="margin-bottom:20px">
     <div class="panel-heading">
-        <strong><i class="fa fa-bar-chart"></i> Requests per Hour</strong>
+        <strong><i class="fa fa-bar-chart"></i> Requests per {% if sel_hour %}Minute{% else %}Hour{% endif %}</strong>
+        <small class="text-muted"><span class="tz-name">UTC</span></small>
     </div>
     <div class="panel-body" style="padding:12px 16px">
         {# A box of its own with a set height, which the chart fills. Chart.js keeps
@@ -367,7 +368,16 @@ $(document).ready(function () {
     const raw = {{ chart | json_encode | safe }};
     if (!raw || raw.length === 0) return;
 
-    const labels   = raw.map(function(b) { return b.hour.slice(11, 16); }); // HH:MM
+    // Zoomed into one hour, each bar is a minute of it, and clicking one has
+    // nowhere further to go.
+    const zoomed   = {{ sel_hour | json_encode | safe }} !== '';
+    // Labelled in the viewer's zone, as the dashboard's chart is, from the
+    // full UTC key: an offset can move a bar across midnight. The click still
+    // sends the UTC key, which is what the hour filter compares.
+    const labels   = raw.map(function(b) {
+        var d = new Date(b.hour.replace(' ', 'T') + ':00Z');
+        return isNaN(d.getTime()) ? b.hour.slice(11, 16) : EasyWAFTime.local(d, false).slice(11);
+    });
     // Three disjoint series that sum to the hour's total. Detected is split out
     // of allowed: those requests were served, but calling them plain traffic is
     // what hid them in the first place.
@@ -407,12 +417,11 @@ $(document).ready(function () {
             responsive:        true,
             maintainAspectRatio: false,
             interaction:       { mode: 'index', intersect: false },
-            // Clicking a bar narrows the table to that hour, keeping whatever
-            // site and verdict filters are applied. The chart is deliberately
-            // not narrowed with it — the chart is how the hour is chosen, so it
-            // has to keep showing the others.
+            // Clicking an hour's bar narrows the table to that hour, keeping
+            // whatever site and verdict filters are applied, and zooms the
+            // chart into its minutes.
             onClick: function (evt, elements) {
-                if (!elements.length) return;
+                if (zoomed || !elements.length) return;
                 var b = raw[elements[0].index];
                 if (!b) return;
                 var p = new URLSearchParams(window.location.search);
@@ -420,12 +429,12 @@ $(document).ready(function () {
                 window.location = '/traffic?' + p.toString();
             },
             onHover: function (evt, elements) {
-                evt.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+                evt.native.target.style.cursor = !zoomed && elements.length ? 'pointer' : 'default';
             },
             plugins: {
                 legend:  { position: 'top' },
                 tooltip: { mode: 'index',
-                           callbacks: { footer: function () { return 'Click to see this hour'; } } }
+                           callbacks: { footer: function () { return zoomed ? '' : 'Click to see this hour'; } } }
             },
             scales: {
                 x: { stacked: true },
