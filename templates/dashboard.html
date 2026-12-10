@@ -159,8 +159,17 @@
     <div class="col-lg-8">
         <div class="panel panel-default">
             <div class="panel-heading">
+                {% if zoom_hour %}
+                <strong><i class="fa fa-area-chart"></i> Requests per Minute</strong>
+                <small class="text-muted">the hour beginning {{ zoom_hour | utc }}, <span class="tz-name">UTC</span></small>
+                <span class="pull-right">
+                    <a href="/traffic?hour={{ zoom_hour | urlencode }}" style="margin-right:12px"><i class="fa fa-list"></i> These requests</a>
+                    <a href="/"><i class="fa fa-search-minus"></i> Last 24 hours</a>
+                </span>
+                {% else %}
                 <strong><i class="fa fa-area-chart"></i> Requests per Hour</strong>
                 <small class="text-muted">last 24 hours, <span class="tz-name">UTC</span></small>
+                {% endif %}
             </div>
             <div class="panel-body" style="padding:12px 16px">
                 {# A box of its own with a set height, which the chart fills. Chart.js keeps
@@ -288,6 +297,8 @@ let verdictChart = null;
 (function () {
     const raw = {{ chart | json_encode | safe }};
     if (!raw || raw.length === 0) return;
+    // Zoomed into one hour, the bars are its minutes.
+    const zoom = {{ zoom_hour | json_encode | safe }};
 
     hourlyChart = new Chart(document.getElementById('hourlyChart'), {
         type: 'bar',
@@ -296,7 +307,7 @@ let verdictChart = null;
             // key rather than the "HH:00" beside it: an offset can move a bar
             // across midnight, and a zone like UTC+5:30 does not land on the
             // hour at all. The click below still sends the UTC key, which is
-            // what Traffic Monitor filters on.
+            // what the zoom and Traffic Monitor filter on.
             labels: raw.map(function (b) {
                 var d = new Date(b.key.replace(' ', 'T') + ':00Z');
                 return isNaN(d.getTime()) ? b.hour : EasyWAFTime.local(d, false).slice(11);
@@ -311,14 +322,15 @@ let verdictChart = null;
             responsive:  true,
             maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
-            // A bar stands for an hour of traffic; clicking it should show that
-            // traffic rather than leaving the reader to reconstruct the filter.
-            // The full "YYYY-MM-DD HH:00" key travels with each bucket because
-            // "14:00" alone is ambiguous over a window that crosses midnight.
+            // Clicking an hour zooms the chart into its minutes; clicking a
+            // minute opens that hour's requests in Traffic Monitor. The full
+            // "YYYY-MM-DD HH:MM" key travels with each bucket because "14:00"
+            // alone is ambiguous over a window that crosses midnight.
             onClick: function (evt, elements) {
                 if (!elements.length) return;
+                if (zoom) { window.location = '/traffic?hour=' + encodeURIComponent(zoom); return; }
                 var key = raw[elements[0].index] && raw[elements[0].index].key;
-                if (key) window.location = '/traffic?hour=' + encodeURIComponent(key);
+                if (key) window.location = '/?hour=' + encodeURIComponent(key);
             },
             onHover: function (evt, elements) {
                 evt.native.target.style.cursor = elements.length ? 'pointer' : 'default';
@@ -326,7 +338,9 @@ let verdictChart = null;
             plugins: {
                 legend:  { position: 'top', labels: { color: textColor() } },
                 tooltip: { mode: 'index',
-                           callbacks: { footer: function () { return 'Click to see this hour'; } } }
+                           callbacks: { footer: function () {
+                               return zoom ? 'Click to see these requests' : 'Click to zoom into this hour';
+                           } } }
             },
             scales: {
                 x: { stacked: true, ticks: { color: textColor() }, grid: { color: GRID } },

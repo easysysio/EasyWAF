@@ -369,6 +369,7 @@ mod tests {
             "detected": 0, "would_block": 0 }));
         ctx.insert("site_traffic", &Vec::<String>::new());
         ctx.insert("chart", &Vec::<String>::new());
+        ctx.insert("zoom_hour", "");
 
         ctx.insert("unprotected_sites", &vec!["docs.example", "repo.example"]);
         let html = tera.render("dashboard.html", &ctx).expect("dashboard renders");
@@ -380,6 +381,14 @@ mod tests {
         let clean = tera.render("dashboard.html", &ctx).expect("dashboard renders");
         assert!(!clean.contains("no inspection at all"),
                 "the warning shows when every site has a policy");
+        assert!(clean.contains("Requests per Hour") && !clean.contains("Last 24 hours"));
+
+        // Zoomed into an hour: minutes, a way back, and that hour's requests.
+        ctx.insert("zoom_hour", "2026-12-10 14:00");
+        let zoomed = tera.render("dashboard.html", &ctx).expect("zoomed dashboard renders");
+        assert!(zoomed.contains("Requests per Minute"), "the zoomed chart is not titled by minute");
+        assert!(zoomed.contains(r#"href="/">"#) && zoomed.contains("Last 24 hours"), "no way back to 24 hours");
+        assert!(zoomed.contains("/traffic?hour=2026-12-10%2014%3A00"), "no link to the hour's requests");
 
         // Site settings: the same fact, next to the control that causes it.
         let mut sctx = tera::Context::new();

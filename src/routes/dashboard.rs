@@ -7,12 +7,12 @@
 
 use crate::{auth::{Viewer}, error::Result, AppState};
 use axum::{
-    extract::State,
+    extract::{Query, State},
     response::{Html, IntoResponse, Response},
 };
 use axum_extra::extract::cookie::SignedCookieJar;
 use crate::clock::{self, Duration, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tera::Context;
 
@@ -34,17 +34,17 @@ struct TrafficSummary {
 
 // ─── HourBucket ──────────────────────────────────────────
 
-/// One hour of the 24-hour requests chart. Every hour in the window is
-/// present, including empty ones, so the chart's x-axis spans the whole day
-/// rather than collapsing quiet periods.
+/// One bar of the requests chart: an hour of the last 24, or a minute of the
+/// hour the chart is zoomed into. Every slot is present, including empty ones,
+/// so the x-axis spans the whole period rather than collapsing quiet stretches.
 #[derive(Debug, Serialize)]
 struct HourBucket {
-    /// Hour label in UTC, "HH:00" — matches the timestamps stored by SQLite.
+    /// Label in UTC, "HH:MM" — matches the timestamps stored by SQLite.
     hour:       String,
-    /// The same hour as "YYYY-MM-DD HH:00", which is what Traffic Monitor
-    /// filters on. Computed here already to look the counts up; without it the
-    /// chart knows which bar was clicked but not which hour it stands for, and
-    /// "14:00" alone is ambiguous across a 24-hour window that spans midnight.
+    /// The same slot as "YYYY-MM-DD HH:MM", the form Traffic Monitor and the
+    /// zoom filter on. Without it the chart knows which bar was clicked but
+    /// not which hour it stands for, and "14:00" alone is ambiguous across a
+    /// 24-hour window that spans midnight.
     key:        String,
     passed:     i64,
     challenged: i64,
@@ -73,10 +73,18 @@ struct SiteTraffic {
 
 // ─── get_dashboard ───────────────────────────────────────
 
+#[derive(Debug, Deserialize)]
+pub struct DashboardQuery {
+    /// "YYYY-MM-DD HH:00" in UTC, set by clicking an hour's bar: the requests
+    /// chart zooms into that hour's minutes. The other panels keep the 24 hours.
+    pub hour: Option<String>,
+}
+
 pub async fn get_dashboard(
     State(state): State<AppState>,
     jar: SignedCookieJar,
     Viewer(session): Viewer,
+    Query(query): Query<DashboardQuery>,
 ) -> Result<Response> {
 
     // Summary counts.
@@ -136,7 +144,11 @@ pub async fn get_dashboard(
 
     // Per-site breakdown and hourly chart for the same 24-hour window.
     let site_traffic = fetch_site_traffic(&state, &window_start).await?;
-    let chart        = fetch_hourly_traffic(&state, &window_start).await?;
+    let zoom         = query.hour.as_deref().and_then(hour_start);
+    let chart        = match zoom {
+        Some(hour) => fetch_chart(&state, hour, 60, Duration::minutes(1)).await?,
+        None       => fetch_chart(&state, window_hour_start(), 24, Duration::hours(1)).await?,
+    };
 
     let mut ctx = Context::new();
     crate::routes::who_context(&mut ctx, &session);
@@ -148,6 +160,7 @@ pub async fn get_dashboard(
     ctx.insert("traffic",        &traffic);
     ctx.insert("site_traffic",   &site_traffic);
     ctx.insert("chart",          &chart);
+    ctx.insert("zoom_hour",      &zoom.map(|h| clock::format(h, clock::SQL_MINUTE)).unwrap_or_default());
 
     // Sites that are enabled and serving with no policy attached.
     //
@@ -228,15 +241,19 @@ async fn fetch_site_traffic(state: &AppState, window_start: &str) -> Result<Vec<
     Ok(out)
 }
 
-/// Bucket the last 24 hours of traffic by hour, split into passed, challenged
-/// and blocked.
+/// Bucket traffic into `slots` slots of `step` from `start` — 24 hours, or the
+/// 60 minutes of a zoomed hour — split into passed, challenged and blocked.
 ///
-/// Hours with no traffic are filled in with zeros rather than skipped: the
-/// query only returns hours that have rows, and a chart built straight from
+/// Slots with no traffic are filled in with zeros rather than skipped: the
+/// query only returns slots that have rows, and a chart built straight from
 /// that would silently compress a quiet night into a narrow, misleading axis.
-async fn fetch_hourly_traffic(state: &AppState, window_start: &str) -> Result<Vec<HourBucket>> {
+async fn fetch_chart(state: &AppState, start: Utc, slots: i64, step: Duration) -> Result<Vec<HourBucket>> {
+    // The slot key SQLite groups by: a minute's own, or its hour's.
+    let group = if step < Duration::hours(1) { "%Y-%m-%d %H:%M" } else { "%Y-%m-%d %H:00" };
+    let from  = clock::format(start, clock::SQL);
+    let until = clock::format(start + step * slots as i32, clock::SQL);
     let rows = sqlx::query!(
-        r#"SELECT strftime('%Y-%m-%d %H:00', timestamp) as "hour!: String",
+        r#"SELECT strftime(?1, timestamp)               as "slot!: String",
                   COUNT(*)                              as "total!: i64",
                   COALESCE(SUM(blocked), 0)             as "blocked!: i64",
                   COALESCE(SUM(
@@ -245,37 +262,40 @@ async fn fetch_hourly_traffic(state: &AppState, window_start: &str) -> Result<Ve
                            THEN 1 ELSE 0 END
                   ), 0)                                 as "challenged!: i64"
            FROM traffic_events
-           WHERE timestamp >= ?
-           GROUP BY strftime('%Y-%m-%d %H:00', timestamp)
-           ORDER BY strftime('%Y-%m-%d %H:00', timestamp)"#,
-        window_start
+           WHERE timestamp >= ?2 AND timestamp < ?3
+           GROUP BY 1"#,
+        group, from, until
     )
     .fetch_all(&state.db)
     .await?;
 
-    // Index the rows we have so the fill below is a lookup per hour.
-    let mut counts: HashMap<String, (i64, i64, i64)> = HashMap::new();
-    for r in rows {
-        counts.insert(r.hour, (r.total, r.challenged, r.blocked));
-    }
+    let counts: HashMap<String, (i64, i64, i64)> =
+        rows.into_iter().map(|r| (r.slot, (r.total, r.challenged, r.blocked))).collect();
+    Ok(fill_slots(start, slots, step, &counts))
+}
 
-    // Walk all 24 hours in order, oldest first. SQLite writes timestamps in
-    // UTC, so the keys are built in UTC too or they would never match.
-    let start = window_hour_start();
-    let mut out = Vec::with_capacity(24);
-    for i in 0..24 {
-        let slot = start + Duration::hours(i);
-        let key  = clock::format(slot, time::macros::format_description!("[year]-[month]-[day] [hour]:00"));
+/// Every slot in order, oldest first, with its counts or zeros. SQLite writes
+/// timestamps in UTC, so the keys are built in UTC too or they would never match.
+fn fill_slots(start: Utc, slots: i64, step: Duration,
+              counts: &HashMap<String, (i64, i64, i64)>) -> Vec<HourBucket> {
+    (0..slots).map(|i| {
+        let slot = start + step * i as i32;
+        let key  = clock::format(slot, clock::SQL_MINUTE);
         let (total, challenged, blocked) = counts.get(&key).copied().unwrap_or((0, 0, 0));
-        out.push(HourBucket {
-            hour:       clock::format(slot, time::macros::format_description!("[hour]:00")),
-            key:        key.clone(),
+        HourBucket {
+            hour:       clock::format(slot, time::macros::format_description!("[hour]:[minute]")),
+            key,
             passed:     total - blocked - challenged,
             challenged,
             blocked,
-        });
-    }
-    Ok(out)
+        }
+    }).collect()
+}
+
+/// The hour a `?hour=` value names, if it is the start of one; anything else
+/// leaves the chart on the 24 hours rather than zooming somewhere unasked.
+fn hour_start(raw: &str) -> Option<Utc> {
+    clock::parse_utc(raw.trim(), clock::SQL_MINUTE).filter(|t| t.minute() == 0)
 }
 
 // ─── Window helpers ──────────────────────────────────────
@@ -317,5 +337,33 @@ mod tests {
         assert!(back >= Duration::hours(23) && back < Duration::hours(24), "{back} back");
         // The form SQLite's own timestamps take, so the comparison is as text.
         assert!(window_start().ends_with(":00:00") && window_start().len() == 19);
+    }
+
+    #[test]
+    fn a_zoomed_hour_is_sixty_minutes_keyed_as_sqlite_groups_them() {
+        let start = hour_start("2026-12-10 14:00").expect("an hour start");
+        let counts = HashMap::from([("2026-12-10 14:07".to_string(), (5, 1, 2))]);
+        let minutes = fill_slots(start, 60, Duration::minutes(1), &counts);
+        assert_eq!(minutes.len(), 60);
+        assert_eq!((minutes[0].key.as_str(), minutes[59].key.as_str()),
+                   ("2026-12-10 14:00", "2026-12-10 14:59"));
+        let busy = &minutes[7];
+        assert_eq!((busy.hour.as_str(), busy.passed, busy.challenged, busy.blocked), ("14:07", 2, 1, 2));
+        assert_eq!(minutes.iter().map(|b| b.passed + b.challenged + b.blocked).sum::<i64>(), 5);
+    }
+
+    #[test]
+    fn hours_are_keyed_on_the_hour() {
+        let start = hour_start("2026-12-09 23:00").unwrap();
+        let hours = fill_slots(start, 24, Duration::hours(1), &HashMap::new());
+        assert_eq!((hours[0].key.as_str(), hours[1].key.as_str(), hours[1].hour.as_str()),
+                   ("2026-12-09 23:00", "2026-12-10 00:00", "00:00"));
+    }
+
+    #[test]
+    fn only_the_start_of_an_hour_zooms() {
+        assert!(hour_start("2026-12-10 14:30").is_none());
+        assert!(hour_start("yesterday").is_none());
+        assert!(hour_start("").is_none());
     }
 }

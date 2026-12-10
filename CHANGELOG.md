@@ -6,6 +6,11 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
+## [Unreleased]
+
+### Changed
+- Clicking an hour on the dashboard's requests chart zooms that chart into the hour's minutes, with links back to the 24 hours and on to the hour's requests in Traffic Monitor.
+
 ## [1.7.11] — 2026-12-10
 
 ### Fixed

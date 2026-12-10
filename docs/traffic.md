@@ -5,10 +5,13 @@
 Request volume, a stacked passed / challenged / blocked chart over the last 24
 hours, and a per-site breakdown of each site's mix.
 
-The charts are filters. Clicking a bar or a slice opens Traffic Monitor already
-narrowed to what the chart was drawn from — the reader's next question after
-seeing a spike is "show me those", and it should not mean rebuilding the filter
-by hand.
+Clicking an hour's bar zooms the chart into that hour, one bar per minute, so a
+spike can be pinned to the minute it happened. From there, clicking a minute or
+**These requests** opens the hour in Traffic Monitor, and **Last 24 hours** goes
+back. The bars are labelled in your browser's time zone.
+
+The verdict chart is a filter too: clicking a slice opens Traffic Monitor
+already narrowed to those requests.
 
 ## Traffic Monitor
 
@@ -21,9 +24,9 @@ Every proxied request, with:
 - the response status and how long it took
 
 Filter by site, verdict and time window. The per-hour chart narrows to the same
-filter, so a bar and the rows under it can never disagree. Clicking an hour,
-here or on the dashboard, zooms the chart into that hour's minutes; **Show the
-whole window** goes back. Bars are labelled in your browser's time zone.
+filter, so a bar and the rows under it can never disagree. Clicking an hour
+narrows the table to it and zooms the chart into its minutes; **Show the whole
+window** goes back. Bars are labelled in your browser's time zone.
 
 Rows are written in batches, a moment after each response, so a request that
 has just been answered can take a fraction of a second to appear. A request is
