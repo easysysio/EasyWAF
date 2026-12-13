@@ -6,7 +6,7 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
-## [Unreleased]
+## [1.7.13] — 2026-12-13
 
 ### Added
 - A management account can take its password from an LDAP directory: choose a directory realm when creating it under Settings → Accounts, and the directory is asked at each sign-in.

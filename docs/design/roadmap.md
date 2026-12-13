@@ -56,6 +56,7 @@ next minor, so a release's notes stay about its feature.
 | 1.7.10 | `serde_json` 1.0.157, so crafted JSON request bodies can no longer overflow the proxy's stack — **released 2026-12-09** |
 | 1.7.11 | Clicking an hour zooms the Traffic Monitor chart into its minutes, labelled in the viewer's time zone — **released 2026-12-10** |
 | 1.7.12 | The dashboard's chart zooms into a clicked hour, and converters for the Snort community rules and Nuclei's CVE templates ship for the new optional sets — **released 2026-12-10** |
+| 1.7.13 | A management account can sign in with an LDAP password, the first-run account cannot be deleted, and a click on the dashboard's chart opens Traffic Monitor zoomed into that hour — **released 2026-12-13** |
 | 1.8.0 | Configuration sync between nodes — HA (see [ha-config-sync.md](ha-config-sync.md)) |
 | 1.9.0 | Learning and hardening modes — URL allowlisting (see [url-learning.md](url-learning.md)) |
 
