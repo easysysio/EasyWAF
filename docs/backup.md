@@ -106,7 +106,8 @@ the page asks you to confirm before the download.
 created or changed; what only this installation has is removed. Two
 exceptions: accounts are only ever added or updated — never deleted, and never
 the account running the import — and this appliance's own management
-certificate stays. A realm's accounts are merged the same way, and a
+certificate stays. A realm that an account here signs in with is kept too. A
+realm's accounts are merged the same way, and a
 directory's search password that the file does not carry is kept from the
 realm of that name already here.
 

@@ -64,12 +64,14 @@ pub async fn get_account(
     // Shown as a warning on the page itself. An operator who never reads the
     // release notes still meets it at the one screen that can fix it.
     let using_default = is_default_password(&state.db, &session.username).await;
+    let in_directory  = crate::routes::accounts::in_directory(&state.db, session.user_id).await?;
 
     let mut ctx = Context::new();
     crate::routes::who_context(&mut ctx, &session);
     ctx.insert("title",          "Account");
     ctx.insert("url",            "/account");
     ctx.insert("using_default",  &using_default);
+    ctx.insert("in_directory",   &in_directory);
     ctx.insert("min_length",     &MIN_PASSWORD_LEN);
     ctx.insert("result",         &flash.result.unwrap_or_default());
     ctx.insert("msg",            &flash.msg.unwrap_or_default());
@@ -96,6 +98,11 @@ pub async fn post_account_password(
     Viewer(session): Viewer,
     Form(form): Form<PasswordForm>,
 ) -> Result<Response> {
+
+    if crate::routes::accounts::in_directory(&state.db, session.user_id).await? {
+        return flash_redirect("/account", "failed",
+            "Your password is in a directory, and is changed there");
+    }
 
     let stored = match password_hash(&state.db, &session.username).await {
         Some(h) => h,

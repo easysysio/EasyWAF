@@ -21,10 +21,13 @@ Realms**. There are two kinds:
 
 A realm's accounts are **not** the accounts that open EasyWAF's own interface.
 They are kept apart, and neither opens the other: somebody who may read a wiki
-cannot edit the firewall in front of it.
+cannot edit the firewall in front of it. An administrator can make an EasyWAF
+account that takes its password from a directory realm — see
+[Accounts](accounts.md#signing-in-with-an-ldap-password).
 
 Several sites can use one realm. A realm a site is using cannot be deleted —
-the site would go from asking everybody to asking nobody.
+the site would go from asking everybody to asking nobody — and neither can one
+an EasyWAF account signs in with.
 
 ### Local accounts
 

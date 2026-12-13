@@ -24,8 +24,8 @@
             chooses a realm on its own page, and several sites can share one.
             <br>
             These are not EasyWAF's own accounts. Nobody in a realm can sign in to this
-            interface, and nobody under <a href="/accounts">Accounts</a> can sign in to a
-            site.
+            interface, unless an administrator makes an account for them under
+            <a href="/accounts">Accounts</a> that takes its password from a directory here.
         </div>
 
         <!-- ── The realms ──────────────────────────────────── -->
@@ -61,8 +61,11 @@
                             <td>
                                 {% if r.sites %}
                                 {% for s in r.sites %}<a href="/sites/{{ s | urlencode }}/edit">{{ s }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
-                                {% else %}
+                                {% elif r.managers == 0 %}
                                 <span class="text-muted">no site yet</span>
+                                {% endif %}
+                                {% if r.managers > 0 %}
+                                {% if r.sites %}<br>{% endif %}<a href="/accounts">{{ r.managers }} EasyWAF account{% if r.managers != 1 %}s{% endif %}</a>
                                 {% endif %}
                             </td>
                             <td class="text-right">

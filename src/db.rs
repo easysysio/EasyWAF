@@ -94,6 +94,7 @@ pub async fn init(database_url: &str) -> SqlitePool {
     run_migration_043(&pool).await;
     run_migration_044(&pool).await;
     run_migration_045(&pool).await;
+    run_migration_046(&pool).await;
 
     // After the migrations, so the version recorded is the one whose schema
     // this now is. A snapshot carries it, and a restore reads it.
@@ -101,6 +102,31 @@ pub async fn init(database_url: &str) -> SqlitePool {
 
     info!("Database ready: {}", database_url);
     pool
+}
+
+// ─── run_migration_046 ───────────────────────────────────
+
+/// A management account may take its password from a directory realm. Applied
+/// while the column is missing, since `ALTER TABLE ADD COLUMN` fails on a
+/// database that already has it.
+async fn run_migration_046(pool: &SqlitePool) {
+    let done: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'realm_id'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap_or(0);
+    if done > 0 {
+        return;
+    }
+
+    let sql = include_str!("../migrations/046_account_realm.sql");
+    sqlx::raw_sql(sql)
+        .execute(pool)
+        .await
+        .unwrap_or_else(|e| panic!("Migration 046 failed: {}", e));
+
+    info!("Migration 046 applied: a management account can sign in with a directory's password");
 }
 
 // ─── run_migration_045 ───────────────────────────────────

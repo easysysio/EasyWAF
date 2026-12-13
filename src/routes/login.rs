@@ -7,6 +7,7 @@ use crate::{
     audit,
     auth::{clear_session, get_session, set_session, SessionData},
     error::Result,
+    gateway::LdapConfig,
     AppState,
 };
 use axum::{
@@ -171,7 +172,8 @@ async fn verify_credentials(
 ) -> Option<SessionData> {
     let row = sqlx::query!(
         r#"SELECT id as "id!", password_hash, role as "role!",
-                  enabled as "enabled!: i64", session_epoch as "session_epoch!"
+                  enabled as "enabled!: i64", session_epoch as "session_epoch!",
+                  realm_id
            FROM users WHERE username = ?"#,
         username
     )
@@ -188,7 +190,11 @@ async fn verify_credentials(
         return None;
     };
 
-    if !verify(password, &row.password_hash).unwrap_or(false) {
+    let accepted = match row.realm_id {
+        Some(realm) => directory_accepts(db, realm, username, password).await,
+        None        => verify(password, &row.password_hash).unwrap_or(false),
+    };
+    if !accepted {
         return None;
     }
     if row.enabled == 0 {
@@ -205,6 +211,50 @@ async fn verify_credentials(
         epoch:    row.session_epoch,
         issued:   crate::clock::unix_now(),
     })
+}
+
+/// Whether the directory behind a realm accepts this name and password.
+///
+/// The account already exists here, with its role: the directory is asked only
+/// whether the password is right. A realm that is not a directory accepts
+/// nobody — a local realm's accounts belong to the sites that use it.
+///
+/// What went wrong with the directory is logged, never shown: the form has one
+/// answer for every failure.
+async fn directory_accepts(db: &SqlitePool, realm_id: i64, username: &str, password: &str) -> bool {
+    let realm = match sqlx::query!(
+        r#"SELECT name as "name!", kind as "kind!", config as "config!" FROM auth_realms WHERE id = ?"#,
+        realm_id
+    )
+    .fetch_one(db)
+    .await
+    {
+        Ok(r)  => r,
+        Err(e) => {
+            tracing::error!(username, "Sign-in refused: the account's realm could not be read: {e}");
+            return false;
+        }
+    };
+    if realm.kind != "ldap" {
+        tracing::warn!(username, realm = %realm.name, "Sign-in refused: the account's realm is not a directory");
+        return false;
+    }
+    let cfg: LdapConfig = serde_json::from_str(&realm.config).unwrap_or_default();
+
+    // A local check runs beside the directory's, so that a name with an
+    // account in a directory is refused no faster than an unknown one.
+    let typed = password.to_string();
+    let (answer, _) = tokio::join!(
+        crate::gateway::ldap_check(&cfg, username, password),
+        tokio::task::spawn_blocking(move || verify(typed, stand_in_hash())),
+    );
+    match answer {
+        Ok(who) => who.is_some(),
+        Err(e)  => {
+            tracing::warn!(username, realm = %realm.name, "Sign-in refused: the directory could not be asked: {e}");
+            false
+        }
+    }
 }
 
 /// A hash to check a password against when no account has the name given, so

@@ -426,7 +426,12 @@ pub struct Account {
     pub role: String,
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// The directory realm that is asked for the password. Such an account has
+    /// no hash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub realm: Option<String>,
     /// bcrypt. The password itself is never stored anywhere.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub password_hash: String,
 }
 
@@ -844,12 +849,14 @@ pub async fn build(db: &SqlitePool, opts: Options) -> Result<Document, sqlx::Err
 
     // ── Accounts, only when asked for ──
     let accounts = if opts.accounts {
-        sqlx::query("SELECT username, role, enabled, COALESCE(password_hash, '') AS password_hash
-                       FROM users ORDER BY username")
+        sqlx::query("SELECT u.username, u.role, u.enabled, COALESCE(u.password_hash, '') AS password_hash,
+                            r.name AS realm
+                       FROM users u LEFT JOIN auth_realms r ON r.id = u.realm_id ORDER BY u.username")
             .fetch_all(db).await?
             .into_iter().map(|u| Account {
                 username: u.get("username"), role: u.get("role"),
-                enabled: u.get::<i64, _>("enabled") != 0, password_hash: u.get("password_hash"),
+                enabled: u.get::<i64, _>("enabled") != 0, realm: u.get("realm"),
+                password_hash: u.get("password_hash"),
             }).collect()
     } else {
         Vec::new()

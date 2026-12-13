@@ -467,8 +467,18 @@ async fn check(db: &SqlitePool, doc: &Document, gui_ports: &[u16], p: &mut Plan)
         if a.role != "admin" && a.role != "viewer" {
             b.push(format!("Account {}: role {:?} is not admin or viewer", a.username, a.role));
         }
-        if !a.password_hash.starts_with("$2") {
-            b.push(format!("Account {}: the password hash is not a bcrypt hash", a.username));
+        match &a.realm {
+            Some(realm) => {
+                if !doc.realms.iter().any(|r| r.name == *realm && r.kind == "ldap") {
+                    b.push(format!("Account {} signs in with realm {realm}, which is not a directory in the file", a.username));
+                }
+                if !a.password_hash.is_empty() {
+                    b.push(format!("Account {} signs in with a directory and also has a password hash", a.username));
+                }
+            }
+            None if !a.password_hash.starts_with("$2") =>
+                b.push(format!("Account {}: the password hash is not a bcrypt hash", a.username)),
+            None => {}
         }
     }
 }
@@ -644,7 +654,7 @@ fn diff_sites(current: &Document, doc: &Document) -> Vec<Item> {
 }
 
 fn diff_realms(current: &Document, doc: &Document) -> Vec<Item> {
-    by_name(&current.realms, &doc.realms, |r| &r.name, |a, b| {
+    let mut out = by_name(&current.realms, &doc.realms, |r| &r.name, |a, b| {
         let mut d = Vec::new();
         field(&mut d, "kind", a.kind.as_str(), b.kind.as_str());
         field(&mut d, "a sign-in lasts (minutes)", a.session_minutes, b.session_minutes);
@@ -672,7 +682,14 @@ fn diff_realms(current: &Document, doc: &Document) -> Vec<Item> {
         if !added.is_empty()   { d.push(format!("accounts added: {}", listing(added))); }
         if !changed.is_empty() { d.push(format!("accounts changed to the file's: {}", listing(changed))); }
         d
-    })
+    });
+    for i in out.iter_mut().filter(|i| i.action == "remove") {
+        if current.accounts.iter().any(|a| a.realm.as_deref() == Some(i.name.as_str())) {
+            *i = item("keep", &i.name, vec![
+                "not in the file, and kept: accounts of this installation sign in with it".into()]);
+        }
+    }
+    out
 }
 
 fn diff_accounts(current: &Document, doc: &Document, importer: &str) -> Vec<Item> {
@@ -684,14 +701,19 @@ fn diff_accounts(current: &Document, doc: &Document, importer: &str) -> Vec<Item
                                   if a.enabled { "" } else { ", disabled" })])),
             Some(h) => {
                 let mut d = Vec::new();
-                if a.username == importer && (a.role != "admin" || !a.enabled) {
+                if a.username == importer && (a.role != "admin" || !a.enabled || a.realm != h.realm) {
                     out.push(item("keep", &a.username, vec![
-                        "your own account — an import never disables or demotes the account running it".into()]));
+                        "your own account — an import never disables or demotes the account running it, \
+                         nor changes where its password is checked".into()]));
                     continue;
                 }
                 field(&mut d, "role", h.role.as_str(), a.role.as_str());
                 field(&mut d, "enabled", h.enabled, a.enabled);
-                if h.password_hash != a.password_hash { d.push("password changed to the file's".into()); }
+                let checked = |x: &export::Account| x.realm.clone().unwrap_or_else(|| "here".into());
+                field(&mut d, "password checked by", checked(h).as_str(), checked(a).as_str());
+                if a.realm.is_none() && h.password_hash != a.password_hash {
+                    d.push("password changed to the file's".into());
+                }
                 if !d.is_empty() { out.push(item("change", &a.username, d)); }
             }
         }
@@ -844,8 +866,11 @@ pub async fn apply(work: &SqlitePool, doc: &Document, importer: &str) -> Result<
     for (id, name) in sqlx::query("SELECT id, name FROM auth_realms").fetch_all(work).await.map_err(err)?
         .into_iter().map(|r| (r.get::<i64, _>("id"), r.get::<String, _>("name")))
     {
+        // One that accounts here sign in with stays, as the accounts do.
         if !wanted.contains(&name.as_str()) {
-            sqlx::query("DELETE FROM auth_realms WHERE id = ?").bind(id).execute(work).await.map_err(err)?;
+            sqlx::query("DELETE FROM auth_realms WHERE id = ?
+                         AND NOT EXISTS (SELECT 1 FROM users WHERE realm_id = auth_realms.id)")
+                .bind(id).execute(work).await.map_err(err)?;
         }
     }
     let mut realm_ids: HashMap<String, i64> = HashMap::new();
@@ -979,20 +1004,30 @@ pub async fn apply(work: &SqlitePool, doc: &Document, importer: &str) -> Result<
     }
 
     // ── Accounts: merged, and never against the person importing ──
+    let had_admin = password_admins(work).await.map_err(err)? > 0;
     for a in &doc.accounts {
         if a.username == importer {
-            // Only the password travels to one's own account; role and
-            // whether it is enabled stay as they are.
-            sqlx::query("UPDATE users SET password_hash = ? WHERE username = ?")
-                .bind(&a.password_hash).bind(&a.username).execute(work).await.map_err(err)?;
+            // Only the password travels to one's own account; role, whether it
+            // is enabled and where its password is checked stay as they are.
+            if a.realm.is_none() {
+                sqlx::query("UPDATE users SET password_hash = ? WHERE username = ? AND realm_id IS NULL")
+                    .bind(&a.password_hash).bind(&a.username).execute(work).await.map_err(err)?;
+            }
             continue;
         }
+        let realm = a.realm.as_ref().and_then(|r| realm_ids.get(r)).copied();
         sqlx::query(
-            "INSERT INTO users (username, password_hash, role, enabled) VALUES (?, ?, ?, ?)
+            "INSERT INTO users (username, password_hash, role, enabled, realm_id) VALUES (?, ?, ?, ?, ?)
              ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash,
-                 role = excluded.role, enabled = excluded.enabled")
-            .bind(&a.username).bind(&a.password_hash).bind(&a.role).bind(a.enabled)
+                 role = excluded.role, enabled = excluded.enabled, realm_id = excluded.realm_id")
+            .bind(&a.username).bind(&a.password_hash).bind(&a.role).bind(a.enabled).bind(realm)
             .execute(work).await.map_err(err)?;
+    }
+    // The same guard as on the Accounts page. The person importing may
+    // themselves sign in with a directory, so keeping them is not enough.
+    if had_admin && password_admins(work).await.map_err(err)? == 0 {
+        return Err("it would leave no enabled administrator whose password is kept in EasyWAF, \
+                    and so nobody able to sign in when a directory cannot be reached".into());
     }
 
     // What the copy now is must be a database, whole, before it is swapped in.
@@ -1035,6 +1070,12 @@ async fn put_exclusion(work: &SqlitePool, policy: i64, external: Option<i64>, ro
         .bind(if x.note.is_empty() { None } else { Some(&x.note) })
         .execute(work).await.map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// How many enabled administrators have a password kept here.
+async fn password_admins(db: &SqlitePool) -> sqlx::Result<i64> {
+    sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE role = 'admin' AND enabled = 1 AND realm_id IS NULL")
+        .fetch_one(db).await
 }
 
 // ─── Tests ───────────────────────────────────────────────
@@ -1286,5 +1327,54 @@ password_hash = "$2b$12$nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
             .fetch_one(&db).await.unwrap();
         assert_eq!(bob, 1, "an account the file did not mention was deleted");
         db.close().await;
+    }
+
+    /// An account in a directory moves with its realm and no hash, a realm the
+    /// file lacks stays while an account here signs in with it, and no import
+    /// takes away the last administrator whose password is kept here.
+    #[tokio::test]
+    async fn accounts_in_a_directory_are_moved_and_never_the_only_way_in() {
+        const HASH: &str = "$2b$12$mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm";
+        let setup = format!(
+            "INSERT INTO auth_realms (name, kind, config) VALUES ('corp', 'ldap',
+                '{{\"url\":\"ldap://dc.example.com\",\"base_dn\":\"dc=example\",\"user_filter\":\"(uid={{user}})\"}}');
+             INSERT INTO users (username, password_hash, role) VALUES ('boss', '{HASH}', 'admin');
+             INSERT INTO users (username, password_hash, role, realm_id) VALUES ('carol', '', 'admin', 1);");
+        let a = fresh("dir-a").await;
+        sqlx::raw_sql(&setup).execute(&a).await.unwrap();
+        let opts = export::Options { private_keys: false, accounts: true };
+        let text = export::to_toml(&export::build(&a, opts).await.unwrap()).unwrap();
+        let doc = parse(&text).unwrap();
+
+        let b = fresh("dir-b").await;
+        let p = plan(&b, &doc, GUI, "someone").await;
+        assert!(p.blockers.is_empty(), "{:?}", p.blockers);
+        apply(&b, &doc, "someone").await.unwrap();
+        let moved = export::build(&b, opts).await.unwrap().accounts;
+        assert_eq!(moved, doc.accounts);
+        assert_eq!(moved.iter().find(|x| x.username == "carol").unwrap().realm.as_deref(), Some("corp"));
+
+        // A file with no realms: corp stays, since carol signs in with it.
+        let mut bare = doc.clone();
+        bare.realms.clear();
+        bare.accounts.clear();
+        let p = plan(&b, &bare, GUI, "carol").await;
+        assert!(p.groups.iter().flat_map(|g| &g.items).any(|i| i.name == "corp" && i.action == "keep"),
+                "the preview says the realm is removed");
+        apply(&b, &bare, "carol").await.unwrap();
+        assert_eq!(export::build(&b, opts).await.unwrap().realms.len(), 1, "the realm was removed");
+
+        // carol imports a file that disables boss: nobody would be left when
+        // the directory is down.
+        let mut lockout = doc.clone();
+        lockout.accounts.iter_mut().for_each(|x| x.enabled = x.username != "boss");
+        assert!(apply(&b, &lockout, "carol").await.unwrap_err().contains("password is kept in EasyWAF"));
+
+        // An account naming a realm the file does not have is refused.
+        let mut lost = doc.clone();
+        lost.realms.clear();
+        assert!(plan(&b, &lost, GUI, "boss").await.blockers.iter().any(|x| x.contains("not a directory in the file")));
+        a.close().await;
+        b.close().await;
     }
 }

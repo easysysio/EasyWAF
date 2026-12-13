@@ -20,7 +20,7 @@
         <p><a href="/realms"><i class="fa fa-chevron-left"></i> Sign-in Realms</a></p>
 
         <!-- ── Who uses it ─────────────────────────────────── -->
-        <div class="alert {% if sites %}alert-info{% else %}alert-warning{% endif %}">
+        <div class="alert {% if sites or managers %}alert-info{% else %}alert-warning{% endif %}">
             <i class="fa fa-globe fa-fw"></i>
             {% if sites %}
             <strong>{{ name }}</strong> is what
@@ -29,6 +29,10 @@
             {% else %}
             <strong>No site asks for a sign-in from {{ name }} yet.</strong> Choose it under
             <em>Sign-in</em> on a site's page.
+            {% endif %}
+            {% if managers %}
+            <br>EasyWAF's own accounts that sign in with it:
+            {{ managers | join(sep=", ") }} — see <a href="/accounts" class="alert-link">Accounts</a>.
             {% endif %}
         </div>
 
@@ -206,7 +210,7 @@
                 </form>
                 <form method="post" action="/realms/{{ name | urlencode }}/delete" style="display:inline-block;margin-left:8px"
                       onsubmit="return confirm('Delete the realm {{ name }}{% if kind == "local" %} and its accounts{% endif %}?')">
-                    <button type="submit" class="btn btn-danger" {% if sites %}disabled title="In use by a site"{% endif %}>
+                    <button type="submit" class="btn btn-danger" {% if sites or managers %}disabled title="In use"{% endif %}>
                         <i class="fa fa-trash"></i> Delete realm
                     </button>
                 </form>
@@ -214,6 +218,13 @@
                 <p class="help-block" style="margin-bottom:0">
                     A realm a site asks for cannot be deleted: that site would go from asking
                     everybody to sign in to asking nobody.
+                </p>
+                {% endif %}
+                {% if managers %}
+                <p class="help-block" style="margin-bottom:0">
+                    A realm an EasyWAF account signs in with cannot be deleted: that account
+                    could not sign in. Signing everyone out here ends sessions on sites; end an
+                    account's session in this interface under <a href="/accounts">Accounts</a>.
                 </p>
                 {% endif %}
             </div>

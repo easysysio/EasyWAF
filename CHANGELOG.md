@@ -8,7 +8,12 @@ Version bumps and tags are created only after explicit approval.
 
 ## [Unreleased]
 
+### Added
+- A management account can take its password from an LDAP directory: choose a directory realm when creating it under Settings → Accounts, and the directory is asked at each sign-in.
+
 ### Changed
+- The account created at first-run setup (`admin` by default) can no longer be deleted, only suspended.
+- The last enabled administrator whose password is kept in EasyWAF cannot be removed even if others sign in with a directory, so a directory outage cannot lock everybody out.
 - Clicking an hour on the dashboard's requests chart opens Traffic Monitor zoomed into that hour's minutes, rather than zooming the dashboard's own chart first.
 
 ## [1.7.12] — 2026-12-10

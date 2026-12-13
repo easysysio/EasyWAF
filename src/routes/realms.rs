@@ -55,6 +55,8 @@ struct RealmRow {
     accounts:        i64,
     /// The sites that ask for a sign-in from it.
     sites:           Vec<String>,
+    /// How many of EasyWAF's own accounts take their password from it.
+    managers:        i64,
 }
 
 /// One account of a local realm.
@@ -231,7 +233,8 @@ pub async fn get_realms(
                   r.session_minutes as "session_minutes!", r.idle_minutes as "idle_minutes!",
                   (SELECT COUNT(*) FROM auth_users u WHERE u.realm_id = r.id) as "accounts!: i64",
                   (SELECT group_concat(s.name, char(10)) FROM site_auth a JOIN sites s ON s.id = a.site_id
-                    WHERE a.realm_id = r.id) as "sites?: String"
+                    WHERE a.realm_id = r.id) as "sites?: String",
+                  (SELECT COUNT(*) FROM users m WHERE m.realm_id = r.id) as "managers!: i64"
            FROM auth_realms r ORDER BY r.name"#
     )
     .fetch_all(&state.db)
@@ -243,6 +246,7 @@ pub async fn get_realms(
         idle_minutes: r.idle_minutes,
         accounts: r.accounts,
         sites: r.sites.map(|s| s.lines().map(str::to_string).collect()).unwrap_or_default(),
+        managers: r.managers,
     }).collect();
 
     let mut ctx = Context::new();
@@ -365,6 +369,8 @@ async fn realm_page(
     .fetch_all(&state.db)
     .await?;
 
+    let managers = managers_of(&state.db, r.id).await?;
+
     // The directory's settings, without its password: the page says whether
     // one is stored, and never what it is.
     let ldap: LdapConfig = serde_json::from_str(&r.config).unwrap_or_default();
@@ -381,6 +387,7 @@ async fn realm_page(
     ctx.insert("idle_minutes",    &r.idle_minutes);
     ctx.insert("accounts", &accounts);
     ctx.insert("sites",    &sites);
+    ctx.insert("managers", &managers);
     ctx.insert("ldap",     &ldap);
     ctx.insert("has_bind_password", &has_bind_password);
     ctx.insert("min_length", &MIN_PASSWORD_LEN);
@@ -456,6 +463,13 @@ pub async fn post_realm_sign_out(
 
 // ─── post_realm_delete ───────────────────────────────────
 
+/// EasyWAF's own accounts that take their password from this realm.
+async fn managers_of(db: &SqlitePool, realm_id: i64) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar!("SELECT username FROM users WHERE realm_id = ? ORDER BY username", realm_id)
+        .fetch_all(db)
+        .await?)
+}
+
 pub async fn post_realm_delete(
     State(state): State<AppState>,
     Admin(session): Admin,
@@ -480,6 +494,14 @@ pub async fn post_realm_delete(
             if in_use.len() == 1 { "one site" } else { "these sites" },
             in_use.join(", "),
             if in_use.len() == 1 { "it" } else { "them" },
+        ));
+    }
+    let managers = managers_of(&state.db, id).await?;
+    if !managers.is_empty() {
+        return flash_redirect(&realm_url(&name), "failed", &format!(
+            "{name} is the directory these EasyWAF accounts sign in with: {}. Delete them under \
+             Accounts first — without it they could not sign in.",
+            managers.join(", "),
         ));
     }
     sqlx::query!("DELETE FROM auth_realms WHERE id = ?", id).execute(&state.db).await?;

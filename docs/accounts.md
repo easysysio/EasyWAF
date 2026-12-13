@@ -30,7 +30,35 @@ Deleting removes it. Each account's last sign-in is recorded, so a dormant
 account is visible — which is usually the reason to suspend one.
 
 EasyWAF refuses to leave itself without an administrator: the last enabled admin
-cannot be demoted, suspended or deleted.
+whose password is kept in EasyWAF cannot be demoted, suspended or deleted. The
+account created at [first run](first-run.md) — `admin`, unless you named it
+something else — cannot be deleted at all, only suspended.
+
+### Signing in with an LDAP password
+
+An account can take its password from a directory instead of keeping one in
+EasyWAF:
+
+1. Describe the directory as a realm under **Settings → Sign-in Realms**, and
+   test it there. See [Sign-in](sign-in.md#a-directory).
+2. Under **Settings → Accounts**, add an account with the name the directory
+   knows the person by, choose *password in* that realm, and choose a role.
+
+EasyWAF looks the name up as you create the account, and refuses one the
+directory does not have. From then on the directory is asked at each sign-in,
+and the password is changed there and not here.
+
+**The role is EasyWAF's, and so is the list of who gets in.** Being in the
+directory, or in one of its groups, opens nothing until an account is made. The
+realm's filter still applies: somebody it no longer finds cannot sign in.
+
+A directory that cannot be reached signs in nobody, which is why one
+administrator with a password kept in EasyWAF always has to remain. Somebody
+removed from the directory keeps a session they already have for up to 8 hours;
+suspend the account, or sign it out, to end it at once.
+
+Only a directory can be used. The accounts of a local realm are for sites, and
+do not open EasyWAF.
 
 ## Sessions
 
@@ -51,6 +79,6 @@ The limit is per address, not per account, so nobody can lock an administrator
 out by guessing at their name. The address is the one EasyWAF sees, or the
 client a [trusted proxy](configuration.md) reports.
 
-Everyone changing their own password does so under **Account → Change Password**,
+Everyone whose password is kept here changes it under **Account → Change Password**,
 which is available to viewers as well: an account changing its own password is
 not an administrative act.

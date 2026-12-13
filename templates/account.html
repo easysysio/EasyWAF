@@ -33,6 +33,12 @@
             <div class="panel-heading"><h4>Change Password</h4></div>
             <div class="panel-body">
 
+                {% if in_directory %}
+                <p style="margin-bottom:0">
+                    Your password is in a directory, which EasyWAF asks at each sign-in. Change it
+                    there; nothing needs changing here.
+                </p>
+                {% else %}
                 <form method="post" action="/account/password" autocomplete="off">
 
                     <div class="form-group">
@@ -63,15 +69,18 @@
                     </button>
 
                 </form>
+                {% endif %}
             </div>
         </div>
 
+        {% if not in_directory %}
         <p class="help-block">
             You are signed in as <strong>{{ username }}</strong>, and this changes that
             account's password only. Sessions already open in other browsers are signed
             cookies rather than server-side records, so they stay valid until they expire
             — sign out everywhere you are unsure of, or restart EasyWAF, if that matters.
         </p>
+        {% endif %}
 
     </div>
 </div>

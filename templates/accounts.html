@@ -39,10 +39,11 @@
                    better said before someone tries. #}
                 <div class="alert alert-warning" style="margin-bottom:14px">
                     <i class="fa fa-exclamation-triangle"></i>
-                    There is <strong>one enabled administrator</strong>. It cannot be
-                    deleted, suspended or demoted, because that would leave nobody able
-                    to administer this installation. Create a second administrator to
-                    lift that restriction.
+                    There is <strong>one enabled administrator whose password is kept
+                    here</strong>. It cannot be deleted, suspended or demoted, because that
+                    would leave nobody able to administer this installation{% if directories %}
+                    when a directory cannot be reached{% endif %}. Create a second one to lift
+                    that restriction.
                 </div>
                 {% endif %}
 
@@ -63,6 +64,8 @@
                             <td>
                                 <strong>{{ a.username }}</strong>
                                 {% if a.is_self %}<span class="label label-info">you</span>{% endif %}
+                                {% if a.realm %}<a href="/realms/{{ a.realm | urlencode }}" class="label label-primary"
+                                    title="The password is checked by this directory at each sign-in">{{ a.realm }}</a>{% endif %}
                                 <br><small class="text-muted">created {{ a.created_at | utc }}</small>
                             </td>
                             <td>
@@ -93,11 +96,13 @@
                                 {% endif %}
                             </td>
                             <td class="text-right" style="white-space:nowrap">
+                                {% if not a.realm %}
                                 <button type="button" class="btn btn-default btn-xs"
                                         onclick="var f=document.getElementById('pw{{ a.id }}');
                                                  f.style.display = f.style.display === 'none' ? '' : 'none';">
                                     <i class="fa fa-key"></i> Password
                                 </button>
+                                {% endif %}
 
                                 <form method="post" action="/accounts/{{ a.id }}/signout"
                                       style="display:inline"
@@ -121,6 +126,7 @@
                                     </button>
                                 </form>
 
+                                {% if not a.is_first %}
                                 <form method="post" action="/accounts/{{ a.id }}/delete"
                                       style="display:inline"
                                       onsubmit="return confirm('Delete {{ a.username }} permanently?\n\nSuspending keeps the account and its history; deleting does not.');">
@@ -129,8 +135,10 @@
                                     </button>
                                 </form>
                                 {% endif %}
+                                {% endif %}
                             </td>
                         </tr>
+                        {% if not a.realm %}
                         <tr id="pw{{ a.id }}" style="display:none">
                             <td colspan="5" style="background:rgba(0,0,0,.03)">
                                 <form method="post" action="/accounts/{{ a.id }}/password"
@@ -152,6 +160,7 @@
                                 </form>
                             </td>
                         </tr>
+                        {% endif %}
                     {% endfor %}
                     </tbody>
                 </table>
@@ -162,6 +171,15 @@
                 <form method="post" action="/accounts/create" class="form-inline" style="margin-top:10px">
                     <input aria-label="Username" type="text" name="username" class="form-control input-sm"
                            placeholder="username" required>
+                    {% if directories %}
+                    <select aria-label="Where the password is" name="realm" id="newRealm"
+                            class="form-control input-sm" style="margin-left:6px">
+                        <option value="">password kept here</option>
+                        {% for d in directories %}
+                        <option value="{{ d }}">password in {{ d }}</option>
+                        {% endfor %}
+                    </select>
+                    {% endif %}
                     <input aria-label="Password" type="password" name="password" class="form-control input-sm"
                            placeholder="at least {{ min_length }} characters" required style="margin-left:6px">
                     <input aria-label="Password again" type="password" name="confirm_password" class="form-control input-sm"
@@ -175,6 +193,33 @@
                         <i class="fa fa-plus"></i> Create
                     </button>
                 </form>
+                <p class="help-block" style="margin-bottom:0">
+                    {% if directories %}
+                    For a password in a directory, type the name the directory knows the person
+                    by. It is asked at each sign-in, and nobody else in it can sign in here.
+                    {% else %}
+                    To let somebody sign in with their LDAP password, first describe the directory
+                    under <a href="/realms">Sign-in Realms</a>.
+                    {% endif %}
+                </p>
+                {% if directories %}
+                <script>
+                // An account in a directory has no password to type here. A disabled
+                // field is neither required nor sent.
+                (function () {
+                    var realm = document.getElementById('newRealm');
+                    function show() {
+                        ['password', 'confirm_password'].forEach(function (name) {
+                            var field = realm.form.elements[name];
+                            field.disabled = realm.value !== '';
+                            field.style.display = realm.value !== '' ? 'none' : '';
+                        });
+                    }
+                    realm.addEventListener('change', show);
+                    show();
+                })();
+                </script>
+                {% endif %}
 
             </div>
         </div>
