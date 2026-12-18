@@ -1,12 +1,11 @@
-<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="EasySYS">
-  <!-- Hexagon badge with rounded corners (stroke trick), deep indigo -->
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="EasyWAF">
+  <!-- Hexagon badge with rounded corners (stroke trick), the brand blue
+       (#2C7BE0), as EasyNAS's logo -->
   <polygon points="86,256 171,109 341,109 426,256 341,403 171,403"
-           fill="#232A5C" stroke="#232A5C" stroke-width="34" stroke-linejoin="round"/>
-  <!-- White "E" monogram -->
-  <g fill="#ffffff">
-    <rect x="196" y="176" width="30" height="160" rx="15"/>
-    <rect x="196" y="176" width="120" height="30" rx="15"/>
-    <rect x="196" y="241" width="88"  height="30" rx="15"/>
-    <rect x="196" y="306" width="120" height="30" rx="15"/>
+           fill="#2C7BE0" stroke="#2C7BE0" stroke-width="34" stroke-linejoin="round"/>
+  <!-- EasyWAF's icon from its card on easysys.io, in white -->
+  <g transform="translate(142 142) scale(9.5)" fill="none" stroke="#ffffff"
+     stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"></path><path d="M9 12l2 2 4-4"></path>
   </g>
 </svg>
