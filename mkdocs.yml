@@ -149,4 +149,8 @@ extra_css:
   # Bump ?v= whenever a stylesheet changes so browsers fetch the new file
   # instead of serving a cached copy.
   - stylesheets/easysys.css?v=2
-  - stylesheets/easywaf.css?v=1
+  - stylesheets/easywaf.css?v=2
+
+extra_javascript:
+  # The landing page's light/dark button flips the theme's own switch.
+  - javascripts/theme-toggle.js?v=1
