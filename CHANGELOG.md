@@ -6,6 +6,11 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
+## [Unreleased]
+
+### Changed
+- The rule converters' file accesses are marked for SonarCloud as covered by their working-directory check, which its analysis does not follow into the helper functions.
+
 ## [1.7.13] — 2026-12-13
 
 ### Added
