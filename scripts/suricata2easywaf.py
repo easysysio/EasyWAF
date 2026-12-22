@@ -590,7 +590,7 @@ def convert_rule(line):
 def convert(paths, since):
     rules, refused, stats = [], [], Counter()
     for path in paths:
-        with open(rule_file(path, ".rules"), encoding="utf-8", errors="replace") as fh:  # NOSONAR: rule_file() confines this to the working directory
+        with open(rule_file(path, ".rules"), encoding="utf-8", errors="replace") as fh:
             lines = fh.readlines()
         for line in lines:
             line = line.strip()
@@ -772,12 +772,12 @@ def main():
     rules, refused, stats = convert(args.files, args.since)
     text = write_set(rules, args.set_id, args.set_name)
     if out:
-        with open(out, "w", encoding="utf-8") as fh:  # NOSONAR: output_file() confines this to the working directory
+        with open(out, "w", encoding="utf-8") as fh:
             fh.write(text)
     else:
         print(text)
     if report_to:
-        with open(report_to, "w", encoding="utf-8") as fh:  # NOSONAR: output_file() confines this to the working directory
+        with open(report_to, "w", encoding="utf-8") as fh:
             fh.write("Rules refused, and why\n" + "=" * 60 + "\n\n")
             for sid, why, line in refused:
                 fh.write(f"  {sid}\n      {why}\n")

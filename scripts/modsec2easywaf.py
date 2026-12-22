@@ -896,7 +896,7 @@ def convert(paths, id_base, include_widened, set_id, set_name, max_paranoia=1, s
     for path in paths:
         path = rule_file(path, ".conf")
         base_dir = os.path.dirname(path)
-        with open(path, encoding="utf-8", errors="replace") as fh:  # NOSONAR: rule_file() confines this to the working directory
+        with open(path, encoding="utf-8", errors="replace") as fh:
             text = fh.read()
 
         pending = list(parse_rules(text))
@@ -1393,7 +1393,7 @@ def main():
                                    args.score_scale, args.min_paranoia)
 
     if out:
-        with open(out, "w", encoding="utf-8") as fh:  # NOSONAR: output_file() confines this to the working directory
+        with open(out, "w", encoding="utf-8") as fh:
             fh.write(toml)
     else:
         print(toml)
@@ -1408,7 +1408,7 @@ def main():
     report = "\n".join(lines)
 
     if report_to:
-        with open(report_to, "w", encoding="utf-8") as fh:  # NOSONAR: output_file() confines this to the working directory
+        with open(report_to, "w", encoding="utf-8") as fh:
             fh.write(report)
 
     print(f"converted {stats['converted']}, refused {len(skipped)}", file=sys.stderr)

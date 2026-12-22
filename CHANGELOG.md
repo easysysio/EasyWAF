@@ -6,6 +6,11 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
+## [Unreleased]
+
+### Changed
+- The rule converters no longer carry NOSONAR comments, which SonarCloud's security analysis ignores; their 11 path findings are marked as false positives in SonarCloud instead.
+
 ## [1.7.14] — 2026-12-22
 
 ### Changed

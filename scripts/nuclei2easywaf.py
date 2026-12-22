@@ -362,12 +362,12 @@ def main():
     rules, refused, stats = convert(args.paths, severities)
     text = suricata.write_set(rules, args.set_id, args.set_name)
     if out:
-        with open(out, "w", encoding="utf-8") as fh:  # NOSONAR: output_file() confines this to the working directory
+        with open(out, "w", encoding="utf-8") as fh:
             fh.write(text)
     else:
         print(text)
     if report_to:
-        with open(report_to, "w", encoding="utf-8") as fh:  # NOSONAR: output_file() confines this to the working directory
+        with open(report_to, "w", encoding="utf-8") as fh:
             fh.write("Requests refused, and why\n" + "=" * 60 + "\n\n")
             for name, why in refused:
                 fh.write(f"  {name}\n      {why}\n")
