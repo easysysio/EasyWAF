@@ -9,6 +9,7 @@ Version bumps and tags are created only after explicit approval.
 ## [Unreleased]
 
 ### Changed
+- `maxminddb` is 0.34.1, which fixes RUSTSEC-2026-0712: a crafted GeoIP database could make decoding expand data without limit.
 - The rule converters no longer carry NOSONAR comments, which SonarCloud's security analysis ignores; their 11 path findings are marked as false positives in SonarCloud instead.
 
 ## [1.7.14] — 2026-12-22
