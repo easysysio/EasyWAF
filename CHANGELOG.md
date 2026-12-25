@@ -6,7 +6,7 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
-## [Unreleased]
+## [1.7.15] — 2026-12-25
 
 ### Changed
 - `maxminddb` is 0.34.1, which fixes RUSTSEC-2026-0712: a crafted GeoIP database could make decoding expand data without limit.
