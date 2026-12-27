@@ -9,6 +9,8 @@ Version bumps and tags are created only after explicit approval.
 ## [Unreleased]
 
 ### Changed
+- A page's result message lines up with the page's own boxes instead of running wider, every one has an × to close it, and a closed one does not come back on a reload.
+- Success messages still fade after 5 seconds; error messages now stay until they are closed.
 - SonarQube Cloud analysis runs as a GitHub Actions workflow on every push to main and every pull request, instead of SonarCloud's automatic analysis. No coverage is reported to it, as before.
 
 ## [1.8.0] — 2026-12-27

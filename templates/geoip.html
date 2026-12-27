@@ -4,7 +4,8 @@
 <div class="row">
     <div class="col-lg-9">
         {% if result %}
-        <div class="alert alert-{% if result == 'success' %}success{% else %}danger{% endif %}">
+        <div class="alert alert-{% if result == 'success' %}success{% else %}danger{% endif %} alert-dismissible">
+            <button type="button" class="close" data-dismiss="alert">&times;</button>
             <i class="fa fa-{% if result == 'success' %}check{% else %}exclamation-triangle{% endif %}"></i>
             {{ msg }}
         </div>

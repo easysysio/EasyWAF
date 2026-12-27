@@ -32,19 +32,20 @@
 {% endmacro nav %}
 
 {% block content %}
-{% if result == "failed" %}
-<div class="alert alert-danger">
-    <i class="fa fa-exclamation-triangle"></i> {{ msg }}
-</div>
-{% endif %}
-{% if result == "success" %}
-<div class="alert alert-success">
-    <i class="fa fa-check"></i> {{ msg }}
-</div>
-{% endif %}
-
 <div class="row">
     <div class="col-lg-8">
+        {% if result == "failed" %}
+        <div class="alert alert-danger alert-dismissible">
+            <button type="button" class="close" data-dismiss="alert">&times;</button>
+            <i class="fa fa-exclamation-triangle"></i> {{ msg }}
+        </div>
+        {% endif %}
+        {% if result == "success" %}
+        <div class="alert alert-success alert-dismissible">
+            <button type="button" class="close" data-dismiss="alert">&times;</button>
+            <i class="fa fa-check"></i> {{ msg }}
+        </div>
+        {% endif %}
 
         <p class="text-muted">
             A quick setup, one step at a time: put a site behind EasyWAF and have a

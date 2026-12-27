@@ -68,8 +68,25 @@ $(document).ready(function () {
         $('#side-menu').metisMenu();
     }
 
-    // Auto-dismiss alerts after 5 seconds
+    // A success message fades after 5 seconds. An error stays until it is
+    // closed: it is what the reader has to act on, and may take longer to read.
     window.setTimeout(function () {
-        $('.alert-dismissible').fadeTo(500, 0).slideUp(500);
+        $('.alert-success.alert-dismissible').fadeTo(500, 0).slideUp(500, function () {
+            forgetResult();
+        });
     }, 5000);
+
+    // A closed message is not shown again on a reload: the result and message
+    // that put it there are taken out of the address. On close.bs.alert, which
+    // fires while the message is still in the page: closed.bs.alert fires after
+    // Bootstrap has detached it, so it never reaches the document.
+    $(document).on('close.bs.alert', '.alert-dismissible', forgetResult);
+    function forgetResult() {
+        if (!window.history.replaceState) return;
+        var url = new URL(window.location.href);
+        if (!url.searchParams.has('result') && !url.searchParams.has('msg')) return;
+        url.searchParams.delete('result');
+        url.searchParams.delete('msg');
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
 });
