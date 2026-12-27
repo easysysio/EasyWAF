@@ -100,8 +100,15 @@ Current as of **1.7.15**.
   credentials for a DNS provider's API. Upload a wildcard certificate instead.
   Validation always arrives on port 80, so the host must be reachable there from
   the internet.
-- **No high availability.** No configuration sync between nodes. Scheduled for
-  **1.8.0**.
+- **No automatic failover between nodes.** A replica keeps serving when the
+  primary is gone, but becoming the new primary is something an administrator
+  does. See [High availability](high-availability.md).
+- **Every node runs the same EasyWAF.** A replica copies only from a primary whose
+  configuration has the same shape, so a release that changes it is rolled out to
+  every node together.
+- **A CAPTCHA is answered on the node that showed it.** Once solved it holds on
+  every node, but a client moved to another node partway through is shown a new
+  one.
 - **No list of proxy, VPN or hosting addresses.** Every credible dataset is
   commercial, and the cloud providers' own address files may not be
   redistributed. The [published lists](ip-lists.md#published-lists) cover
@@ -141,6 +148,8 @@ Current as of **1.7.15**.
 - **There is no password recovery.** No mailer, no second account to reset from.
   A lost administrator password means editing the `users` table directly — which
   is the argument for keeping a second administrator account.
-- **Traffic is not replicated and is not intended to be.** When node sync
-  arrives, each node will keep its own traffic history and
-  [EasyLog](https://easysys.io) will aggregate it.
+- **Traffic is not replicated and is not intended to be.** Each node keeps its
+  own traffic history, and [EasyLog](https://easysys.io) brings it together.
+- **Replicas are read-only, with no local exceptions.** A replica can't add even
+  a temporary IP block of its own: every change is made on the primary and
+  reaches the replicas within 30 seconds.

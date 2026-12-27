@@ -325,6 +325,11 @@ fn spawn_listener(state: ProxyState, req: BindRequest) {
 
 /// Query the database for the distinct set of listen_port values across
 /// all enabled sites. Returns a sorted, deduplicated list of port numbers.
+/// Every port the enabled sites listen on, for a sync to bind the new ones.
+pub(crate) async fn listen_ports(db: &SqlitePool) -> Vec<BindRequest> {
+    get_listen_ports(db).await
+}
+
 async fn get_listen_ports(db: &SqlitePool) -> Vec<BindRequest> {
     let mut out: Vec<BindRequest> = Vec::new();
 
@@ -935,6 +940,9 @@ async fn handle_request(
     if let Some(answer) = acme_answer(&state, &host, &req) {
         return answer;
     }
+    if let Some(answer) = acme_answer_from_primary(&state, &host, req.uri().path().to_string()).await {
+        return answer;
+    }
     let site = match find_site(&state, &host).await {
         Ok(site)  => site,
         Err(page) => return *page,
@@ -1129,6 +1137,25 @@ fn acme_answer(state: &ProxyState, host: &str, req: &axum::extract::Request) -> 
     let token = crate::acme::token_from_path(req.uri().path())?;
     let answer = crate::acme::answer(token)?;
     tracing::info!(host = %host, "Answered an ACME HTTP-01 challenge");
+    Some(
+        Response::builder()
+            .status(StatusCode::OK)
+            .header("content-type", "text/plain")
+            .body(Body::from(answer))
+            .unwrap_or_else(|_| error_response(StatusCode::INTERNAL_SERVER_ERROR, "response")),
+    )
+}
+
+/// On a replica, a challenge this node has no answer for is asked of the
+/// primary, which is the node that renews: the load balancer may send the CA
+/// here while the primary waits for it.
+async fn acme_answer_from_primary(state: &ProxyState, host: &str, path: String) -> Option<Response<Body>> {
+    if state.is_tls || crate::ha::role() != crate::ha::Role::Replica {
+        return None;
+    }
+    let token = crate::acme::token_from_path(&path)?;
+    let answer = crate::ha_net::acme_from_primary(&state.db, token).await?;
+    tracing::info!(host = %host, "Answered an ACME HTTP-01 challenge with the primary's token");
     Some(
         Response::builder()
             .status(StatusCode::OK)

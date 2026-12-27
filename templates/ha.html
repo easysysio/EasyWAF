@@ -1,0 +1,194 @@
+{% extends "layout_default.html" %}
+
+{% block content %}
+{% if result == "failed" %}
+<div class="alert alert-danger">
+    <i class="fa fa-exclamation-triangle"></i> {{ msg }}
+</div>
+{% endif %}
+{% if result == "success" %}
+<div class="alert alert-success">
+    <i class="fa fa-check"></i> {{ msg }}
+</div>
+{% endif %}
+
+<div class="row">
+    <div class="col-lg-11">
+
+        <div class="alert alert-info">
+            <i class="fa fa-clone fa-fw"></i>
+            <strong>Two or more nodes, one configuration.</strong>
+            One node is the <em>primary</em> and is configured as usual. Each <em>replica</em> copies
+            the primary's configuration within {{ poll_secs }} seconds of a change, and keeps serving
+            the last copy it has if the primary cannot be reached. Something in front of the nodes
+            — DNS, a load balancer, a shared address — decides which one a request reaches.
+            Traffic history, blocked addresses and rate-limit counts stay on each node.
+        </div>
+
+        {% if ha_role == "standalone" %}
+        <!-- ── On its own ─────────────────────────────── -->
+        <div class="row">
+            <div class="col-md-6">
+                <div class="panel panel-default">
+                    <div class="panel-heading"><strong><i class="fa fa-star"></i> Make this node the primary</strong></div>
+                    <div class="panel-body">
+                        <p>Its configuration becomes the one replicas copy. It keeps working exactly as it
+                           does now, and listens for replicas on a port of its own.</p>
+                        <form method="post" action="/ha/primary" class="form-inline">
+                            <div class="form-group">
+                                <label for="port">Port for replicas</label>
+                                <input type="number" min="1" max="65535" class="form-control" id="port" name="port"
+                                       value="{{ default_port }}" style="width:110px">
+                            </div>
+                            <button type="submit" class="btn btn-primary"><i class="fa fa-star"></i> Make primary</button>
+                        </form>
+                        <p class="help-block" style="margin-top:10px">Replicas must be able to reach this port; nothing
+                           else needs it. The connection is TLS with a certificate on each side, issued by this node.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="panel panel-default">
+                    <div class="panel-heading"><strong><i class="fa fa-link"></i> Join a primary</strong></div>
+                    <div class="panel-body">
+                        <p>Add this node on the primary's High Availability page first, and paste the code it shows.</p>
+                        <form method="post" action="/ha/join">
+                            <div class="form-group">
+                                <label for="address">Primary's address</label>
+                                <input type="text" class="form-control" id="address" name="address"
+                                       placeholder="waf1.example.lan or 10.0.0.2 — :{{ default_port }} unless it was changed" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="code">Code</label>
+                                <input type="text" class="form-control" id="code" name="code" autocomplete="off"
+                                       spellcheck="false" style="font-family:monospace" required>
+                            </div>
+                            <div class="alert alert-warning" style="margin-bottom:10px">
+                                <i class="fa fa-exclamation-triangle"></i>
+                                <strong>This node's configuration is replaced by the primary's</strong> — its sites,
+                                policies, certificates, accounts and settings — and its traffic history is cleared.
+                                Afterwards it can't be changed here, EasyWAF restarts once, and you sign in with an
+                                account from the primary. Both nodes must run the same EasyWAF ({{ version }} here).
+                            </div>
+                            <div class="checkbox">
+                                <label><input type="checkbox" name="confirm" value="1"> Replace this node's configuration</label>
+                            </div>
+                            <button type="submit" class="btn btn-warning"><i class="fa fa-link"></i> Join</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if ha_role == "primary" %}
+        <!-- ── Primary ────────────────────────────────── -->
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <strong><i class="fa fa-star"></i> This node is the primary</strong>
+                <span class="text-muted" style="font-size:12px">replicas connect to port {{ node.port }}</span>
+            </div>
+            <div class="panel-body">
+                {% if peers | length == 0 %}
+                <p class="text-muted">No replicas yet. Add one to get the code it joins with.</p>
+                {% else %}
+                <table class="table table-condensed">
+                    <thead><tr><th>Replica</th><th>State</th><th>Last asked</th><th>From</th><th>EasyWAF</th><th></th></tr></thead>
+                    <tbody>
+                    {% for p in peers %}
+                    <tr>
+                        <td><strong>{{ p.name }}</strong></td>
+                        <td>
+                            {% if not p.joined %}
+                            <span class="label label-default">waiting to join</span>
+                            <span class="text-muted" style="font-size:12px">code good until {{ p.code_expires }} UTC</span>
+                            {% elif not p.last_seen %}
+                            <span class="label label-warning">joined, not asked since</span>
+                            {% elif not p.same_version %}
+                            <span class="label label-danger" title="A replica refuses a copy from a different EasyWAF">different version</span>
+                            {% elif p.in_step %}
+                            <span class="label label-success">in step</span>
+                            {% else %}
+                            <span class="label label-warning" title="It has not yet applied the latest change">behind</span>
+                            {% endif %}
+                        </td>
+                        <td>{% if p.last_seen %}{{ p.last_seen }} UTC{% else %}—{% endif %}</td>
+                        <td>{{ p.last_address | default(value="—") }}</td>
+                        <td>{{ p.last_version | default(value="—") }}</td>
+                        <td class="text-right">
+                            <form method="post" action="/ha/replicas/{{ p.id }}/remove" style="display:inline"
+                                  onsubmit="return confirm('Remove {{ p.name }}? It keeps serving the configuration it has, and the primary refuses it from now on.')">
+                                <button type="submit" class="btn btn-xs btn-danger"><i class="fa fa-trash"></i> Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+                <form method="post" action="/ha/replicas/add" class="form-inline">
+                    <div class="form-group">
+                        <label for="name">New replica</label>
+                        <input type="text" class="form-control" id="name" name="name" placeholder="waf2"
+                               pattern="[A-Za-z0-9._\-]{1,64}" title="Letters, digits, dots, dashes or underscores" required>
+                    </div>
+                    <button type="submit" class="btn btn-success"><i class="fa fa-plus"></i> Add replica</button>
+                </form>
+                <p class="help-block" style="margin-top:10px">A replica not yet joined can be added again under the same
+                   name for a new code. The code is good for {{ code_minutes }} minutes and one join.</p>
+            </div>
+        </div>
+        <div class="panel panel-default">
+            <div class="panel-heading"><strong>Things that stay per node</strong></div>
+            <div class="panel-body">
+                <ul style="margin-bottom:0">
+                    <li><strong>Certificates are renewed here.</strong> The replicas ask this node for the answer to
+                        a Let's Encrypt challenge that reaches them, and receive the new certificate with the next copy.</li>
+                    <li><strong>Rate limits count per node.</strong> With two nodes, a client spread across both gets
+                        up to twice a site's limit.</li>
+                    <li><strong>Traffic is recorded where it was served.</strong> Use EasyLog or a syslog collector to
+                        see every node's traffic in one place.</li>
+                </ul>
+            </div>
+        </div>
+        {% if peers | length == 0 %}
+        <form method="post" action="/ha/primary/stop"
+              onsubmit="return confirm('Stop being the primary? The configuration is unchanged.')">
+            <button type="submit" class="btn btn-default"><i class="fa fa-times"></i> Stop being the primary</button>
+        </form>
+        {% endif %}
+        {% endif %}
+
+        {% if ha_role == "replica" %}
+        <!-- ── Replica ────────────────────────────────── -->
+        <div class="panel panel-default">
+            <div class="panel-heading"><strong><i class="fa fa-link"></i> This node is a replica, named {{ node.name }}</strong></div>
+            <div class="panel-body">
+                <table class="table table-condensed" style="max-width:720px">
+                    <tr><th style="width:220px">Primary</th><td>{{ node.primary_address }}</td></tr>
+                    <tr><th>Last reached</th><td>{% if node.last_contact %}{{ node.last_contact }} UTC{% else %}—{% endif %}</td></tr>
+                    <tr><th>Configuration copied</th><td>{% if node.applied_at %}{{ node.applied_at }} UTC{% if node.primary_version %}, from EasyWAF {{ node.primary_version }}{% endif %}{% else %}—{% endif %}</td></tr>
+                    <tr><th>State</th><td>
+                        {% if node.last_error %}
+                        <span class="label label-danger">not syncing</span> {{ node.last_error }}
+                        <div class="text-muted" style="font-size:12px">It keeps serving the configuration it last copied.</div>
+                        {% else %}
+                        <span class="label label-success">in step</span>
+                        <span class="text-muted" style="font-size:12px">asked every {{ poll_secs }} seconds</span>
+                        {% endif %}
+                    </td></tr>
+                </table>
+                <form method="post" action="/ha/sync" style="display:inline">
+                    <button type="submit" class="btn btn-default"><i class="fa fa-refresh"></i> Sync now</button>
+                </form>
+                <form method="post" action="/ha/leave" style="display:inline"
+                      onsubmit="return confirm('Leave the primary? This node keeps the configuration it has and it can be changed here again. Remove it from the primary\'s list as well.')">
+                    <button type="submit" class="btn btn-warning"><i class="fa fa-chain-broken"></i> Leave the primary</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+    </div>
+</div>
+{% endblock %}

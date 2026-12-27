@@ -173,6 +173,23 @@ fn line(e: &Event) -> String {
     out
 }
 
+/// A line for something done between nodes rather than in the GUI: a
+/// replica joining or being sent the configuration, on the primary, and a
+/// copy applied or failing, on a replica. `who` is the other node.
+pub fn sync_line(who: &str, role: &str, client: &str, path: &str, result: &str, detail: &str) -> String {
+    line(&Event {
+        user: who,
+        role,
+        client: client.to_string(),
+        method: "SYNC",
+        path,
+        status: if result == "ok" { 200 } else { 403 },
+        result,
+        detail,
+        ms: 0,
+    })
+}
+
 /// What happened, and why if it did not work.
 ///
 /// A handler that refuses a save redirects with `result=failed` and the

@@ -232,6 +232,32 @@ pub fn single_cert_config(
         .map_err(|e| format!("TLS configuration: {e}"))
 }
 
+/// A server that asks for a client certificate from `ca_pem`'s authority and
+/// lets one without connect too: the sync port, where a replica joining has
+/// no certificate yet and every other request is refused without one.
+pub(crate) fn mutual_config(
+    profile: TlsProfile,
+    suites: &[SupportedCipherSuite],
+    chain_pem: &str,
+    key_pem: &str,
+    ca_pem: &str,
+) -> std::result::Result<Arc<ServerConfig>, String> {
+    let (chain, key) = parse_pem(chain_pem, key_pem)?;
+    let mut roots = rustls::RootCertStore::empty();
+    for c in CertificateDer::pem_slice_iter(ca_pem.as_bytes()) {
+        roots.add(c.map_err(|e| format!("authority PEM: {e}"))?).map_err(|e| format!("authority: {e}"))?;
+    }
+    let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots))
+        .allow_unauthenticated()
+        .build()
+        .map_err(|e| format!("client verification: {e}"))?;
+    base_builder(profile, suites)
+        .with_client_cert_verifier(verifier)
+        .with_single_cert(chain, key)
+        .map(Arc::new)
+        .map_err(|e| format!("TLS configuration: {e}"))
+}
+
 /// Shared construction of the builder, so both listener kinds get identical
 /// version and cipher handling.
 fn base_builder(

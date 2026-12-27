@@ -10,6 +10,7 @@ pub mod certs;
 pub mod dashboard;
 pub mod exclusions;
 pub mod geoip;
+pub mod ha;
 pub mod iplists;
 pub mod login;
 pub mod policy;
@@ -51,6 +52,10 @@ pub fn who_context(ctx: &mut tera::Context, session: &crate::auth::SessionData) 
     let (expired, expiring) = crate::cert_watch::counts();
     ctx.insert("certs_expired", &expired);
     ctx.insert("certs_expiring", &expiring);
+    // A replica says so on every page, with where changes are made instead.
+    if crate::ha::role() == crate::ha::Role::Replica {
+        ctx.insert("ha_replica_of", &crate::ha::primary_address());
+    }
 }
 
 // ─── flash_redirect ──────────────────────────────────────

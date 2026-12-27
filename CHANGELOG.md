@@ -8,6 +8,14 @@ Version bumps and tags are created only after explicit approval.
 
 ## [Unreleased]
 
+### Added
+- High availability: one node is the primary and replicas copy its configuration within 30 seconds of a change, applied live with no restart, and keep serving their last copy when the primary can't be reached (Settings → High Availability).
+- A replica joins with a one-time code from the primary, and the two talk over mutual TLS on a port of their own (8444 by default); removing a replica on the primary refuses it from then on.
+- A replica's interface is read-only, with a banner on every page naming its primary; changes made there are refused with where to make them.
+- Replicas share the primary's session key, so sign-ins, site sign-ins, solved CAPTCHAs and backend pins hold on every node.
+- Only the primary renews certificates, and a replica asked for a Let's Encrypt challenge passes on the primary's answer.
+- Joins and copies between nodes are written to the audit log as `SYNC` lines.
+
 ### Changed
 - The rule picker groups sets by source — EasyWAF, ET Open, Nuclei, OWASP CRS, Snort — and a source can be ticked whole, opened to choose sets, or opened further to choose rules.
 - Creating a security policy no longer warns about having no rules before anything is chosen; the warning, and a confirmation, come when Create is pressed with no rules selected.

@@ -22,11 +22,20 @@
 <body>
 <main>
   <h1>{{ heading | default(value="Restoring the snapshot") }}</h1>
+  {% if joined %}
+  <p>This node now holds the primary's configuration, copied from {{ primary }}, and
+     keeps it in step from now on. EasyWAF is restarting once, by itself, to sign
+     sessions with the primary's key.</p>
+  {% else %}
   <p>EasyWAF is stopping to swap {{ what | default(value="the snapshot") }} in, and starts again by itself.
      The database it replaces is kept, and if the result does not start, that one
      is put back automatically.</p>
+  {% endif %}
   <p><span id="state">Waiting for EasyWAF to come back…</span></p>
-  {% if import %}
+  {% if joined %}
+  <p class="muted">You will sign in with an account <strong>from the primary</strong>: this
+     node's own accounts were replaced with its configuration, so the session you have now ends.
+  {% elif import %}
   <p class="muted">Your session carries on: an import keeps this installation's accounts and
      session key, and never disables or demotes the account that ran it.
   {% else %}
@@ -46,8 +55,8 @@
   function poll() {
     tries++;
     fetch('/login', { cache: 'no-store' }).then(function (r) {
-      if (seenDown && r.ok) { state.textContent = 'Back — opening the Backup page…';
-                              window.location = '/backup'; return; }
+      if (seenDown && r.ok) { state.textContent = 'Back — opening the {{ next_name | default(value="Backup") }} page…';
+                              window.location = '{{ next | default(value="/backup") }}'; return; }
       setTimeout(poll, 1500);
     }).catch(function () {
       seenDown = true;

@@ -26,6 +26,8 @@ mod error;
 mod export;
 mod forwarded;
 mod gateway;
+mod ha;
+mod ha_net;
 mod geo;
 mod geo_update;
 mod import;
@@ -145,6 +147,9 @@ async fn main() {
     backup::apply_staged_restore().await;
     let db  = db::init(&config::database_url()).await;
     backup::finish_restore(&db).await;
+    // Whether this node is a primary, a replica or on its own: asked by the
+    // proxy and by every GUI request, so held in memory.
+    ha::load(&db).await;
 
     // Country lookups are done per request, so the database is opened once here.
     geo::init(cfg.proxy.geoip_db.as_deref().unwrap_or(""));
@@ -225,6 +230,18 @@ async fn main() {
     tokio::spawn(async move {
         proxy::start(proxy_state, port_rx).await;
     });
+
+    // ── Configuration sync between nodes ──────────────────
+    // The replica's loop runs on every node and acts only on a replica, so
+    // joining one needs nothing started. A primary's listener comes up here,
+    // and a port it cannot have is reported rather than fatal: the sites
+    // matter more than the sync.
+    ha::spawn_replica_task(db.clone(), ha::Reload { port_tx: port_tx.clone(), logger: logger.clone() });
+    if ha::role() == ha::Role::Primary
+        && let Err(e) = ha_net::start_server(db.clone(), logger.clone()).await
+    {
+        tracing::error!("The sync port for replicas did not come up: {}", e);
+    }
 
     // ── Traffic retention ─────────────────────────────────
     // Prunes traffic_events on the schedule set in Settings. Off by default.
@@ -358,6 +375,16 @@ async fn main() {
         .route("/realms/{name}/accounts/{user}/password", post(routes::realms::post_account_password))
         .route("/realms/{name}/accounts/{user}/toggle",   post(routes::realms::post_account_toggle))
         .route("/realms/{name}/accounts/{user}/delete",   post(routes::realms::post_account_delete))
+        // Configuration sync between nodes: becoming a primary and adding
+        // replicas on one, joining and leaving on the other.
+        .route("/ha",                     get(routes::ha::get_ha))
+        .route("/ha/primary",             post(routes::ha::post_primary))
+        .route("/ha/primary/stop",        post(routes::ha::post_primary_stop))
+        .route("/ha/replicas/add",        post(routes::ha::post_replica_add))
+        .route("/ha/replicas/{id}/remove", post(routes::ha::post_replica_remove))
+        .route("/ha/join",                post(routes::ha::post_join))
+        .route("/ha/sync",                post(routes::ha::post_sync))
+        .route("/ha/leave",               post(routes::ha::post_leave))
         .route("/tutorial",               get(routes::tutorial::get_tutorial))
         .route("/tutorial/https",         post(routes::tutorial::post_https))
         .route("/tutorial/hide",          post(routes::tutorial::post_hide))
@@ -404,6 +431,9 @@ async fn main() {
         // Inside the audit layer, so a refused cross-origin request is still
         // in the trail — an attempt is exactly what an audit should show.
         .layer(axum::middleware::from_fn(auth::same_origin_only))
+        // A replica's configuration is the primary's: a change made here would
+        // be undone by the next sync, so it is refused with where to make it.
+        .layer(axum::middleware::from_fn(routes::ha::replica_guard))
         // The interface is never framed by another page: framing is how a
         // click meant for something harmless lands on Restore or Import.
         .layer(SetResponseHeaderLayer::if_not_present(

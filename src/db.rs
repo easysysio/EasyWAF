@@ -95,6 +95,7 @@ pub async fn init(database_url: &str) -> SqlitePool {
     run_migration_044(&pool).await;
     run_migration_045(&pool).await;
     run_migration_046(&pool).await;
+    run_migration_047(&pool).await;
 
     // After the migrations, so the version recorded is the one whose schema
     // this now is. A snapshot carries it, and a restore reads it.
@@ -102,6 +103,30 @@ pub async fn init(database_url: &str) -> SqlitePool {
 
     info!("Database ready: {}", database_url);
     pool
+}
+
+// ─── run_migration_047 ───────────────────────────────────
+
+/// This node's part in configuration sync, and the primary's list of replicas.
+/// Both tables are created only if missing, so this runs safely every start.
+async fn run_migration_047(pool: &SqlitePool) {
+    let done: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'ha_node'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap_or(0);
+    if done > 0 {
+        return;
+    }
+
+    let sql = include_str!("../migrations/047_ha.sql");
+    sqlx::raw_sql(sql)
+        .execute(pool)
+        .await
+        .unwrap_or_else(|e| panic!("Migration 047 failed: {}", e));
+
+    info!("Migration 047 applied: configuration sync between nodes");
 }
 
 // ─── run_migration_046 ───────────────────────────────────

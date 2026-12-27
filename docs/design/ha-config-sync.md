@@ -1,8 +1,8 @@
 # Design note — configuration sync between EasyWAF nodes
 
-Status: planned for **1.8.0** — see [roadmap.md](roadmap.md), after flow logs
-(0.9.0), backup/export (0.14.0) and rate limiting (1.7.0), and before learning
-mode.
+Status: **built in 1.8.0** — see [How 1.8.0 built it](#how-180-built-it) at the
+end for what was decided, and where it departs from what is written above it.
+The user's guide is [High availability](../high-availability.md).
 
 ## What this is, and what it is not
 
@@ -129,3 +129,55 @@ log (0.9.0) with what changed and which peer received it.
   premise is fixing a problem on the spot, and requiring a round trip to the
   primary during an incident undermines it. If allowed, it must be visibly
   temporary and reconciled explicitly.
+
+## How 1.8.0 built it
+
+Decided with Yariv on 2026-12-27, and built that day.
+
+* **Primary/replica, pull, every 30 seconds.** A replica asks with the hash of
+  what it last applied, and the primary answers 304 when nothing has changed, so
+  asking costs one small request.
+* **Applied live, all or nothing.** Yariv chose live application over reusing
+  the import's restart. A replica empties and refills the configuration tables
+  in one transaction, on a connection with foreign keys off so no cascade fires
+  while a table is refilled, checks them with `foreign_key_check` before the
+  commit, and rolls the whole copy back on any failure. The writes move the
+  configuration generation, so the proxy reloads as it does after a GUI edit;
+  what is read once into memory (certificates, trusted proxies, Smart Protect's
+  settings, body limit, syslog target, ports) is refreshed the way its own
+  settings page refreshes it. About 140 ms for 3,900 rules.
+* **Tables, not the export format.** This departs from the section above on
+  reusing 0.14.0's export. An export carries an installed rule set as a
+  reference, and an import installs whatever version the channel offers now —
+  which is not the version the primary enforces when an update is waiting
+  there. Copying the rows carries the primary's exact rules, ids included. The
+  cost is that both nodes run the same schema; a replica compares the
+  primary's columns with its own and refuses a mismatch, keeping its last copy.
+  What counts as configuration is still one definition: every table is listed
+  in `ha.rs` as synced or local, a test fails on one that is neither, and the
+  settings that travel are the export's own `EXPORTED_SETTINGS`.
+* **One-time code to join.** Yariv chose a code over approval on the primary.
+  The code is a 128-bit secret, kept on the primary only as a hash, good for an
+  hour and one join, plus the first half of the SHA-256 of the primary's
+  certificate authority, so the replica refuses to send the secret to anything
+  that is not that primary.
+* **Mutual TLS on its own port (8444).** The primary creates a private
+  certificate authority when it becomes one and issues each replica a
+  certificate at its join. Every request is looked up by the client
+  certificate's fingerprint, so removing a replica's row refuses it; no
+  revocation list. Hostnames are not checked: the pinned authority is the trust.
+* **The cookie secret is shared,** contrary to the section above, which assumed
+  it lived in `config.toml`. It has been in the database since first run, so a
+  replica takes the primary's when it joins and restarts once to sign with it.
+  Sessions, site sign-ins, CAPTCHA clearances and upstream pins then hold on
+  every node. A pending CAPTCHA is still answered on the node that showed it.
+* **ACME on the primary only.** Joining turns `acme_renew_here` off. A replica
+  asked for an HTTP-01 token it does not hold asks the primary over the sync
+  port, since the CA may reach any node. Automatic rule-set updates are skipped
+  on a replica too: its rules are the primary's.
+* **No local override on a replica,** Yariv's decision: its GUI is read-only,
+  IP lists included. What concerns only the node is still allowed — Smart
+  Protect unblocks, its own update downloads, snapshots and exports.
+* **Promotion is manual.** *Leave the primary* makes a replica's configuration
+  its own; it can then become the primary.
+

@@ -346,7 +346,11 @@ pub fn spawn_check_task(db: SqlitePool) {
             // traffic that was fine yesterday and that there is no way back
             // yet. Every application is logged by name: an update applied
             // without being asked for must at least be findable afterwards.
-            if crate::routes::updates::auto(&db, crate::routes::updates::KEY_AUTO_RULES).await {
+            // Never on a replica: its rules are the primary's, which applies
+            // them there, and they arrive with the next copy.
+            if crate::ha::role() != crate::ha::Role::Replica
+                && crate::routes::updates::auto(&db, crate::routes::updates::KEY_AUTO_RULES).await
+            {
                 for u in available(&db).await.unwrap_or_default() {
                     match apply(&db, u.policy_id, &u.set_id).await {
                         Ok(msg) => tracing::info!(policy = %u.policy_name, set = %u.set_id,

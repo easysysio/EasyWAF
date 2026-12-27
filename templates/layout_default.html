@@ -202,6 +202,7 @@
                                   title="{{ upgrade_waiting }} rule set update(s) need EasyWAF {{ upgrade_to }}: upgrade to apply them"><i class="fa fa-arrow-up"></i> {{ upgrade_to }}</span>
                             {% endif %}</a></li>
                         <li><a href="/backup"><i class="fa fa-hdd-o"></i> Backup</a></li>
+                        <li><a href="/ha"><i class="fa fa-clone"></i> High Availability</a></li>
                         {% endif %}
                         <li><a href="/smart-protect"><i class="fa fa-shield"></i> Smart Protect</a></li>
                         {% if is_admin | default(value=false) %}
@@ -228,6 +229,15 @@
                     <h1 class="page-header"><a href="{{ url }}">{{ title }}</a></h1>
                 </div>
             </div>
+
+            {% if ha_replica_of | default(value="") %}
+            <div class="alert alert-info">
+                <i class="fa fa-clone fa-fw"></i>
+                <strong>This node is a replica of {{ ha_replica_of }}.</strong>
+                Its configuration is copied from there, so it can be looked at here but is changed on the primary.
+                {% if is_admin | default(value=false) %}<a href="/ha">High Availability</a>{% endif %}
+            </div>
+            {% endif %}
 
             {% block content %}{% endblock %}
 

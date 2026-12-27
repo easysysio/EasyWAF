@@ -61,6 +61,7 @@ sit on a mounted volume to survive at all.
 | **Logging** | The syslog collector for flow logs |
 | **[Updates](updates.md)** | Rule sets, IP lists and the country database: the channels, what is in force, and what is waiting |
 | **Accounts** | Accounts and roles |
+| **[High Availability](high-availability.md)** | Whether this node is a primary, a replica or on its own; the primary's port for replicas (8444 by default) and its list of replicas |
 
 Sites, policies, rules, exclusions and certificates have pages of their own.
 

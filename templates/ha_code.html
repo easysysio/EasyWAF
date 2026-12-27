@@ -1,0 +1,24 @@
+{% extends "layout_default.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-9">
+        <div class="panel panel-default">
+            <div class="panel-heading"><strong><i class="fa fa-key"></i> The code for {{ name }}</strong></div>
+            <div class="panel-body">
+                <p>On {{ name }}, open <strong>Settings → High Availability</strong>, choose
+                   <strong>Join a primary</strong>, and enter this node's address with this code.</p>
+                <pre id="code" style="font-size:16px;user-select:all;white-space:pre-wrap">{{ code }}</pre>
+                <button type="button" class="btn btn-default btn-sm"
+                        onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('code').textContent.trim())">
+                    <i class="fa fa-clipboard"></i> Copy</button>
+                <p class="help-block" style="margin-top:12px">
+                    It is shown only now, and is good for {{ code_minutes }} minutes and one join. The address is this
+                    node's, with <code>:{{ port }}</code> if that is not 8444. If it expires, add {{ name }} again for a new one.
+                </p>
+                <a href="/ha" class="btn btn-primary">Done</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
