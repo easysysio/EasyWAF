@@ -1,0 +1,39 @@
+name: SonarQube
+
+# SonarQube Cloud analysis, run here rather than by SonarCloud's automatic
+# analysis, on every push to main and every pull request. The project and
+# organisation are named in sonar-project.properties; the token is the
+# repository secret SONAR_TOKEN. Automatic analysis has to be switched off in
+# SonarCloud for this to run: the two refuse to analyse the same project.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# Every action is pinned to a full commit, with the release it was in beside
+# it: a tag can be moved to other code, a commit cannot.
+permissions:
+  contents: read
+
+jobs:
+  sonarqube:
+    name: SonarQube
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          # The whole history: new-code periods and blame need it.
+          fetch-depth: 0
+      - name: Cache SonarQube packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
