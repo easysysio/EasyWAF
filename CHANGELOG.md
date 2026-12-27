@@ -9,7 +9,7 @@ Version bumps and tags are created only after explicit approval.
 ## [Unreleased]
 
 ### Changed
-- SonarQube Cloud analysis runs as a GitHub Actions workflow on every push to main and every pull request, instead of SonarCloud's automatic analysis.
+- SonarQube Cloud analysis runs as a GitHub Actions workflow on every push to main and every pull request, instead of SonarCloud's automatic analysis. No coverage is reported to it, as before.
 
 ## [1.8.0] — 2026-12-27
 

@@ -324,7 +324,7 @@
 // would greet everyone before they had chosen anything. It is said when
 // Create is pressed instead, and stays up, tracking the count, from then on.
 function createPolicy() {
-    var count = parseInt(document.getElementById('selCountBottom').textContent, 10) || 0;
+    var count = Number.parseInt(document.getElementById('selCountBottom').textContent, 10) || 0;
     var empty = document.getElementById('emptyNote');
     if (count === 0) {
         empty.dataset.armed = '1';
