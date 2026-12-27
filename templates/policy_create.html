@@ -1,7 +1,7 @@
 {% extends "layout_default.html" %}
 
 {% block content %}
-<form method="post" action="/policy/create" id="policyForm" onsubmit="collectIds()">
+<form method="post" action="/policy/create" id="policyForm" onsubmit="return createPolicy()">
     <!-- Hidden field populated with checked rule external_ids on submit -->
     <input type="hidden" name="ids" id="catalogIds" value="">
     <input type="hidden" name="set_ids" id="setIds" value="">
@@ -304,7 +304,7 @@
     <!-- ── Submit bar ─────────────────────────────────────── -->
     <div style="position:sticky;bottom:0;background:#fff;border-top:1px solid #ddd;
                 padding:10px 0;text-align:right">
-        <span id="emptyNote" class="text-warning" style="margin-right:14px;font-size:12px">
+        <span id="emptyNote" class="text-warning" style="display:none;margin-right:14px;font-size:12px">
             <i class="fa fa-exclamation-triangle"></i>
             No rules selected — this policy will inspect nothing until you add some.
         </span>
@@ -320,5 +320,22 @@
 {% endblock %}
 
 {% block scripts %}
-
+<script>
+// A new policy starts with nothing ticked, so a warning about that on arrival
+// would greet everyone before they had chosen anything. It is said when
+// Create is pressed instead, and stays up, tracking the count, from then on.
+function createPolicy() {
+    var count = parseInt(document.getElementById('selCountBottom').textContent, 10) || 0;
+    var empty = document.getElementById('emptyNote');
+    if (count === 0) {
+        empty.dataset.armed = '1';
+        empty.style.display = '';
+        if (!confirm('No rules are selected, so this policy will inspect nothing until you add some. Create it anyway?')) {
+            return false;
+        }
+    }
+    collectIds();
+    return true;
+}
+</script>
 {% endblock %}

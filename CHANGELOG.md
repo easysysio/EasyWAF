@@ -6,6 +6,11 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
+## [Unreleased]
+
+### Changed
+- Creating a security policy no longer warns about having no rules before anything is chosen; the warning, and a confirmation, come when Create is pressed with no rules selected.
+
 ## [1.7.15] — 2026-12-25
 
 ### Changed

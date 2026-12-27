@@ -238,11 +238,11 @@ function updateCounts() {
         going.textContent = offTotal ? ', ' + offTotal + ' switching off' : '';
     }
 
-    // Said on the page rather than at the end of a save: a policy with no rules
-    // is a legitimate thing to create and a bad thing to create by accident,
-    // and the difference is whether anybody noticed.
+    // A policy with no rules is a legitimate thing to create and a bad thing to
+    // create by accident. The create page arms this note when Create is pressed
+    // with nothing ticked; from then on it follows the count.
     var empty = document.getElementById('emptyNote');
-    if (empty) { empty.style.display = total === 0 ? '' : 'none'; }
+    if (empty) { empty.style.display = total === 0 && empty.dataset.armed ? '' : 'none'; }
 }
 
 // ── Set a category's rules all one way ────────────────────
