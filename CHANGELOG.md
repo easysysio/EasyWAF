@@ -13,6 +13,7 @@ Version bumps and tags are created only after explicit approval.
 - Creating a security policy no longer warns about having no rules before anything is chosen; the warning, and a confirmation, come when Create is pressed with no rules selected.
 
 ### Fixed
+- The bar holding Create Policy and Apply to this policy, held at the bottom of the page, is in the theme's colour and no longer shows the rows behind it: it was white in dark mode on the create page and see-through on the others.
 - **Basic sets** in the rule picker took only the scanner set: a paranoia-level-2 set shares its base set's number, and the picker told sets apart by that number, so clearing the level-2 set cleared its base set too. Ticking or unticking one of the pair also changed the other; on a policy's page, unticking a level-2 set switched off its base set's rules as well.
 
 ## [1.7.15] — 2026-12-25

@@ -292,6 +292,20 @@ h1, h2, h3, h4, h5, h6, .page-header, .panel-title {
     border-color: var(--border-strong) !important;
     transform: translateY(-2px);
 }
+
+/* A bar of buttons held at the bottom of a long page. Opaque, so the rows
+   scrolling under it do not show through, in the colour of the theme, and
+   still when hovered: a panel's lift would make it jump as the pointer
+   reaches the buttons. */
+.sticky-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    background: var(--option-bg) !important;
+    border-top: 1px solid var(--border-strong) !important;
+}
+.panel.sticky-actions,
+.panel.sticky-actions:hover { transform: none; }
 .panel-heading {
     background: var(--surface-raised) !important;
     border-bottom: 1px solid var(--border) !important;
