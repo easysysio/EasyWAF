@@ -207,6 +207,11 @@ as the template sends it, and is numbered by its CVE: CVE-2021-26084 is
 need EasyWAF 1.6.0, the Nuclei set 1.3.0; together they cost about 0.1 ms per
 request.
 
+Sets are grouped by where they come from — EasyWAF, ET Open, Nuclei, OWASP CRS,
+Snort — and a set with no source in its name sits under Other. Tick a source to
+take every set from it, open it to choose sets, and open a set to choose single
+rules. A source's box ticks itself when every set under it is taken.
+
 Take a whole set by ticking its heading: it is recorded as a set and offered an
 update when the channel publishes a newer version. Open the heading and tick
 rules individually to take only those — single rules are copies, and nothing will

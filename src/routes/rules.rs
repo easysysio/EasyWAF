@@ -1196,6 +1196,10 @@ pub struct CatalogRule {
 pub struct CatalogCategory {
     pub title:       String, // friendly name, e.g. "SQL Injection"
     pub code:        String, // numeric CRS-style prefix, e.g. "942"
+    /// What tells this set apart on the page: its file name, `942-sqli`. The
+    /// code cannot, because a set's paranoia-level-2 companion shares it —
+    /// `942-sqli-pl2` — and ticking one would tick both.
+    pub key:         String,
     /// The set these rules belong to, when the file declares one.
     ///
     /// Carried so a category can be chosen whole. Taking every rule in a set
@@ -1212,6 +1216,53 @@ pub struct CatalogCategory {
     /// update, so the two look different on the page.
     pub set_added:   bool,
     pub rules:       Vec<CatalogRule>,
+    /// Where the set comes from — "OWASP CRS", "ET Open" — read from the
+    /// prefix of its name, and the name without it. The picker groups sets
+    /// under their source, so the prefix would only repeat the heading.
+    pub source:      String,
+    pub short_title: String,
+    /// The group this set sits in, said on its first and last set so the
+    /// template can open and close the group around them.
+    pub source_first: bool,
+    pub source_last:  bool,
+    pub source_sets:  usize,
+    pub source_rules: usize,
+}
+
+/// What the picker calls a set with no source prefix in its name.
+const OTHER_SOURCE: &str = "Other";
+
+/// A set's source and its name without the source: "OWASP CRS: SQL
+/// injection" → ("OWASP CRS", "SQL injection"). A name with no prefix is
+/// filed under Other and keeps its whole name.
+fn split_source(title: &str) -> (String, String) {
+    match title.split_once(": ") {
+        Some((src, rest)) if !src.trim().is_empty() && !rest.trim().is_empty() =>
+            (src.trim().to_string(), rest.trim().to_string()),
+        _ => (OTHER_SOURCE.to_string(), title.to_string()),
+    }
+}
+
+/// Order the sets by source and then by name, Other last, and mark where
+/// each source's group starts and ends.
+fn group_by_source(categories: &mut [CatalogCategory]) {
+    categories.sort_by_key(|c| {
+        (c.source == OTHER_SOURCE, c.source.to_lowercase(), c.short_title.to_lowercase())
+    });
+    let mut start = 0;
+    while start < categories.len() {
+        let src = categories[start].source.clone();
+        let end = categories[start..].iter().position(|c| c.source != src)
+            .map_or(categories.len(), |n| start + n);
+        let rules = categories[start..end].iter().map(|c| c.total).sum();
+        for (i, c) in categories[start..end].iter_mut().enumerate() {
+            c.source_first = i == 0;
+            c.source_last  = start + i + 1 == end;
+            c.source_sets  = end - start;
+            c.source_rules = rules;
+        }
+        start = end;
+    }
 }
 
 /// The set name from a rule file path: `942-sqli.rules.toml` → `942-sqli`.
@@ -1427,14 +1478,15 @@ pub fn read_catalog_categories(held: &Held) -> Result<Vec<CatalogCategory>> {
             .and_then(|id| tiers.get(id).cloned())
             .unwrap_or_default();
         let set_added = set_id.as_ref().is_some_and(|id| held.sets.contains(id));
+        let (source, short_title) = split_source(&title);
         categories.push(CatalogCategory {
-            title, code, set_id, tier, total, added_count, set_added, rules,
+            title, code, key: stem, set_id, tier, total, added_count, set_added, rules,
+            source, short_title,
+            source_first: false, source_last: false, source_sets: 0, source_rules: 0,
         });
     }
 
-    // By name, as the Rule Sets page lists them, so the sets from one source
-    // sit together.
-    categories.sort_by_key(|c| c.title.to_lowercase());
+    group_by_source(&mut categories);
     Ok(categories)
 }
 
@@ -2968,5 +3020,47 @@ action = "score"
         assert_eq!(mine, 1, "a rollback deleted a rule the operator wrote");
 
         db.close().await;
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+
+    fn set(title: &str, total: usize) -> CatalogCategory {
+        let (source, short_title) = split_source(title);
+        CatalogCategory {
+            title: title.into(), code: String::new(), key: title.into(), set_id: None,
+            tier: String::new(),
+            total, added_count: 0, set_added: false, rules: Vec::new(), source, short_title,
+            source_first: false, source_last: false, source_sets: 0, source_rules: 0,
+        }
+    }
+
+    #[test]
+    fn a_source_is_the_prefix_of_a_set_name() {
+        assert_eq!(split_source("OWASP CRS: SQL injection"),
+                   ("OWASP CRS".into(), "SQL injection".into()));
+        assert_eq!(split_source("Local rules"), ("Other".into(), "Local rules".into()));
+        assert_eq!(split_source(": nothing before"), ("Other".into(), ": nothing before".into()));
+    }
+
+    #[test]
+    fn sets_are_grouped_by_source_with_other_last() {
+        let mut c = vec![
+            set("OWASP CRS: SQL injection", 5), set("Local rules", 1),
+            set("ET Open: exploits", 7), set("OWASP CRS: cross-site scripting", 3),
+            set("EasyWAF: WordPress", 2),
+        ];
+        group_by_source(&mut c);
+        let order: Vec<_> = c.iter().map(|c| c.title.as_str()).collect();
+        assert_eq!(order, ["EasyWAF: WordPress", "ET Open: exploits",
+                           "OWASP CRS: cross-site scripting", "OWASP CRS: SQL injection",
+                           "Local rules"]);
+        let crs: Vec<_> = c.iter().filter(|c| c.source == "OWASP CRS").collect();
+        assert!(crs[0].source_first && !crs[0].source_last);
+        assert!(!crs[1].source_first && crs[1].source_last);
+        assert!(crs.iter().all(|c| c.source_sets == 2 && c.source_rules == 8));
+        assert!(c[0].source_first && c[0].source_last && c[0].source_rules == 2);
     }
 }

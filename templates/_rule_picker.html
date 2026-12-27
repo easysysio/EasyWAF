@@ -29,6 +29,10 @@
         </div>
         <div class="panel-body" style="padding:0">
             <p class="text-muted" style="padding:10px 14px;margin:0;font-size:12px">
+                <strong>Sets are grouped by source</strong> — EasyWAF, ET Open, OWASP CRS
+                and the rest. Tick a source to take every set from it, or open it to
+                choose sets, and open a set to choose single rules.
+                <br>
                 <strong>A heading is the whole set.</strong> Tick it and the set is
                 installed as a set — recorded, and offered an update when the channel
                 publishes a newer version. It follows the rules under it: tick every
@@ -79,6 +83,32 @@
     </div>
 
     {% for cat in catalog %}
+    {#- Sets are grouped by where they come from. The group's box takes every
+        set in it, as ticking each heading would; its body opens onto the
+        sets, and each set onto its rules. -#}
+    {% if cat.source_first %}
+    <div class="panel panel-default src-group">
+        <div class="panel-heading src-toggle"
+             style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <button type="button" class="btn btn-link btn-xs src-open" aria-expanded="false"
+                    aria-label="Show the sets from {{ cat.source }}" style="padding:0;color:inherit">
+                <i class="fa fa-chevron-right src-chevron" style="width:12px" aria-hidden="true"></i>
+            </button>
+            <label style="margin:0;font-weight:bold;font-size:15px;cursor:pointer"
+                   onclick="event.stopPropagation()">
+                <input type="checkbox" class="src-master"
+                       title="Every set from {{ cat.source }} — tick to take them all, untick to clear them all">
+                {{ cat.source }}
+            </label>
+            <span class="label label-primary">{{ cat.source_sets }} set{% if cat.source_sets != 1 %}s{% endif %}</span>
+            <span class="text-muted" style="font-size:12px;margin-left:auto">
+                <span class="src-whole" style="display:none">every set selected</span>
+                <span class="src-some"><span class="src-count">0</span> / {{ cat.source_rules }} rules selected</span>
+                <span class="src-off text-warning" style="display:none"></span>
+            </span>
+        </div>
+        <div class="panel-body src-body" style="display:none;padding:8px 8px 0">
+    {% endif %}
     <div class="panel panel-default">
         <!-- Clicking the header toggles the rule list open/closed -->
         <div class="panel-heading cat-toggle"
@@ -97,12 +127,12 @@
                    applies here, and unticked the moment one does not. A set the
                    policy already holds is no exception — taking one rule out of
                    it is exactly when the heading must stop claiming the set. #}
-                <input type="checkbox" class="cat-master" data-cat="{{ cat.code }}"
+                <input type="checkbox" class="cat-master" data-cat="{{ cat.key }}"
                        data-set="{{ cat.set_id | default(value='') }}"
                        data-tier="{{ cat.tier | default(value='') }}"
                        {% if cat.set_added %}data-installed="1"{% endif %}
                        title="The whole set — tick to take all of it, untick to switch all of it off">
-                {{ cat.title }}
+                {{ cat.short_title | default(value=cat.title) }}
             </label>
             {% if cat.tier == "basic" %}
                 <span class="label label-default">basic</span>
@@ -115,14 +145,14 @@
                 {{ cat.added_count }} of {{ cat.total }} already here ·
                 {% endif %}
                 {% if cat.set_added %}installed as a set · {% endif %}
-                <span class="cat-whole" data-cat="{{ cat.code }}" style="display:none">whole set selected</span>
-                <span class="cat-some" data-cat="{{ cat.code }}"><span
-                    class="cat-count" data-cat="{{ cat.code }}">0</span> / {{ cat.total }} selected</span>
-                <span class="cat-off text-warning" data-cat="{{ cat.code }}" style="display:none"></span>
+                <span class="cat-whole" data-cat="{{ cat.key }}" style="display:none">whole set selected</span>
+                <span class="cat-some" data-cat="{{ cat.key }}"><span
+                    class="cat-count" data-cat="{{ cat.key }}">0</span> / {{ cat.total }} selected</span>
+                <span class="cat-off text-warning" data-cat="{{ cat.key }}" style="display:none"></span>
             </span>
         </div>
         <!-- Collapsed by default; toggled by the header -->
-        <div class="table-responsive cat-body" data-cat="{{ cat.code }}" style="display:none">
+        <div class="table-responsive cat-body" data-cat="{{ cat.key }}" style="display:none">
             <table class="table table-condensed table-hover" style="font-size:12px;margin-bottom:0">
                 <thead class="sr-only">
                     <tr><th>Selected</th><th>Rule</th><th>Zone</th><th>Action</th><th>Pattern</th></tr>
@@ -146,7 +176,7 @@
                     beside it by id. -#}
                 {%- for r in cat.rules %}
                     <tr class="rule-row" data-text="{{ r.name | lower }} {{ r.description | lower }} {{ r.zone | lower }}">
-<td class="rule-mid" style="width:34px;text-align:center"><input type="checkbox" aria-label="{{ r.name }}" class="{% if r.added %}cat-held{% else %}cat-chk{% endif %}" data-cat="{{ cat.code }}" data-id="{{ r.external_id }}"{% if r.added %} checked title="In this policy — untick to switch it off"{% elif r.off %} data-off="1" title="In this policy, switched off — tick to switch it back on"{% endif %}></td>
+<td class="rule-mid" style="width:34px;text-align:center"><input type="checkbox" aria-label="{{ r.name }}" class="{% if r.added %}cat-held{% else %}cat-chk{% endif %}" data-cat="{{ cat.key }}" data-id="{{ r.external_id }}"{% if r.added %} checked title="In this policy — untick to switch it off"{% elif r.off %} data-off="1" title="In this policy, switched off — tick to switch it back on"{% endif %}></td>
 <td><strong>{{ r.name }}</strong>
 {%- if r.added or r.off %}
 {% if r.off %}<span class="label label-warning" style="font-weight:normal">in this policy, off</span>{% else %}<span class="label label-default" style="font-weight:normal">in this policy</span>{% endif %}
@@ -163,6 +193,10 @@
             </table>
         </div>
     </div>
+    {% if cat.source_last %}
+        </div>
+    </div>
+    {% endif %}
     {% endfor %}
 
 <script>
@@ -190,6 +224,8 @@ function rulesIn(cat) {
 // tick is what made a tick slow.
 function updateCounts() {
     var total = 0, offTotal = 0;
+    // Per source group, gathered from its sets as they are counted.
+    var groups = new Map();
 
     document.querySelectorAll('.cat-body').forEach(function (body) {
         var panel   = body.parentNode;
@@ -210,6 +246,17 @@ function updateCounts() {
         total    += adding.length;
         offTotal += dropped.length;
 
+        var group = panel.closest('.src-group');
+        if (group) {
+            var g = groups.get(group) || { sets: 0, whole: 0, ticked: 0, adding: 0, dropped: 0 };
+            g.sets    += 1;
+            g.whole   += master && master.checked ? 1 : 0;
+            g.ticked  += ticked.length;
+            g.adding  += adding.length;
+            g.dropped += dropped.length;
+            groups.set(group, g);
+        }
+
         var count = panel.querySelector('.cat-count');
         if (count) { count.textContent = adding.length; }
         var some = panel.querySelector('.cat-some');
@@ -225,6 +272,21 @@ function updateCounts() {
             going.textContent = dropped.length ? ' · ' + dropped.length + ' switching off' : '';
             going.style.display = dropped.length ? '' : 'none';
         }
+    });
+
+    // A source's box says what is true of its sets, as a set's heading does of
+    // its rules: ticked when every set is, indeterminate when anything is.
+    groups.forEach(function (g, group) {
+        var m = group.querySelector('.src-master');
+        var all = g.whole === g.sets;
+        m.checked = all;
+        m.indeterminate = !all && g.ticked > 0;
+        group.querySelector('.src-count').textContent = g.adding;
+        group.querySelector('.src-whole').style.display = all ? '' : 'none';
+        group.querySelector('.src-some').style.display = all ? 'none' : '';
+        var off = group.querySelector('.src-off');
+        off.textContent = g.dropped ? ' · ' + g.dropped + ' switching off' : '';
+        off.style.display = g.dropped ? '' : 'none';
     });
 
     // Whichever of these the including page has: the create page carries all
@@ -281,6 +343,16 @@ document.querySelectorAll('.cat-master').forEach(function (master) {
     });
 });
 
+// ── Per-source checkbox: every set from that source ───────
+document.querySelectorAll('.src-master').forEach(function (master) {
+    master.addEventListener('change', function () {
+        master.closest('.src-group').querySelectorAll('.cat-master').forEach(function (m) {
+            setCategory(m.dataset.cat, master.checked);
+        });
+        updateCounts();
+    });
+});
+
 // ── Individual rule checkbox ──────────────────────────────
 document.querySelectorAll('.cat-chk, .cat-held').forEach(function (chk) {
     chk.addEventListener('change', updateCounts);
@@ -312,6 +384,21 @@ document.querySelectorAll('.cat-toggle').forEach(function (toggle) {
     });
 });
 
+// ── Expand / collapse a source group ──────────────────────
+function setSrcOpen(toggle, open) {
+    var body = toggle.nextElementSibling;          // the .src-body div
+    var chev = toggle.querySelector('.src-chevron');
+    body.style.display = open ? '' : 'none';
+    chev.className = 'fa src-chevron ' + (open ? 'fa-chevron-down' : 'fa-chevron-right');
+    toggle.querySelector('.src-open').setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+document.querySelectorAll('.src-toggle').forEach(function (toggle) {
+    toggle.addEventListener('click', function () {
+        setSrcOpen(toggle, toggle.nextElementSibling.style.display === 'none');
+    });
+});
+
 // ── Search filter — opens the categories with a match ─────
 //
 // The catalogue holds thousands of rules, so the search waits until typing
@@ -337,6 +424,13 @@ function applyFilter() {
     // When the box is cleared, they all collapse again.
     document.querySelectorAll('.cat-toggle').forEach(function (toggle) {
         setCatOpen(toggle, q.length > 0 && matched.has(toggle.nextElementSibling));
+    });
+    // And the sources holding them.
+    document.querySelectorAll('.src-toggle').forEach(function (toggle) {
+        var body = toggle.nextElementSibling;
+        var hit = q.length > 0 && Array.prototype.some.call(
+            body.querySelectorAll('.cat-body'), function (b) { return matched.has(b); });
+        setSrcOpen(toggle, hit);
     });
 }
 

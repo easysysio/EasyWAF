@@ -731,8 +731,10 @@ mod tests {
         // Two sets the policy stands in a different relation to: one it holds
         // half of as loose rules, one it holds as an installed set.
         ctx.insert("catalog", &vec![serde_json::json!({
-            "title": "Scanners", "code": "913", "set_id": "owasp-scanners",
+            "title": "OWASP CRS: Scanners", "code": "913", "key": "913-scanners", "set_id": "owasp-scanners",
             "tier": "basic", "total": 2, "added_count": 0, "set_added": false,
+            "source": "OWASP CRS", "short_title": "Scanners", "source_first": true,
+            "source_last": false, "source_sets": 2, "source_rules": 3,
             "rules": [
                 // In the policy and switched off, which is not the same as in
                 // the policy: it applies to nothing, so it is not ticked.
@@ -743,8 +745,10 @@ mod tests {
                  "zone": "ANY", "pattern": "y", "score": 5, "action": "score",
                  "added": false, "off": false},
             ]}), serde_json::json!({
-            "title": "SQL Injection", "code": "942", "set_id": "owasp-sqli",
+            "title": "OWASP CRS: SQL Injection", "code": "942", "key": "942-sqli", "set_id": "owasp-sqli",
             "tier": "basic", "total": 1, "added_count": 1, "set_added": true,
+            "source": "OWASP CRS", "short_title": "SQL Injection", "source_first": false,
+            "source_last": true, "source_sets": 2, "source_rules": 3,
             "rules": [
                 {"external_id": 942001, "name": "Union select", "description": "",
                  "zone": "ARGS", "pattern": "z", "score": 5, "action": "block",
@@ -848,6 +852,20 @@ mod tests {
                    "a category is missing its heading checkbox");
         assert!(!html.contains("checked disabled\n                       title=\"This set"),
                 "an installed set's heading is frozen again");
+
+        // Both sets come from one source, so they sit in one group with one
+        // box over them, and each heading drops the prefix the group carries.
+        assert_eq!(html.matches("class=\"panel panel-default src-group\"").count(), 1,
+                   "two sets from one source are not in one group");
+        assert_eq!(html.matches("class=\"src-master\"").count(), 1,
+                   "the source group has no box of its own");
+        assert!(html.contains("2 sets</span>"), "the group does not say how many sets it holds");
+        assert!(!html.contains("OWASP CRS: Scanners\n"), "a set heading repeats its source");
+        // A set is told apart by its file name, not its code: a paranoia-level-2
+        // set shares its base set's code, and keyed by code, ticking one ticked
+        // both — which is how Basic sets came to clear seven of its eight.
+        assert!(html.contains("data-cat=\"913-scanners\"") && !html.contains("data-cat=\"913\""),
+                "the picker keys sets by their code again");
 
         // The panels are the shared ones: on a policy's page they come without
         // the selector and search box that belong to the standalone pages.

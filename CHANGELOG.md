@@ -9,7 +9,11 @@ Version bumps and tags are created only after explicit approval.
 ## [Unreleased]
 
 ### Changed
+- The rule picker groups sets by source — EasyWAF, ET Open, Nuclei, OWASP CRS, Snort — and a source can be ticked whole, opened to choose sets, or opened further to choose rules.
 - Creating a security policy no longer warns about having no rules before anything is chosen; the warning, and a confirmation, come when Create is pressed with no rules selected.
+
+### Fixed
+- **Basic sets** in the rule picker took only the scanner set: a paranoia-level-2 set shares its base set's number, and the picker told sets apart by that number, so clearing the level-2 set cleared its base set too. Ticking or unticking one of the pair also changed the other; on a policy's page, unticking a level-2 set switched off its base set's rules as well.
 
 ## [1.7.15] — 2026-12-25
 
