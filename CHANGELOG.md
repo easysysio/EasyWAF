@@ -6,7 +6,7 @@ Version bumps and tags are created only after explicit approval.
 
 ---
 
-## [Unreleased]
+## [1.8.0] — 2026-12-27
 
 ### Added
 - High availability: one node is the primary and replicas copy its configuration within 30 seconds of a change, applied live with no restart, and keep serving their last copy when the primary can't be reached (Settings → High Availability).

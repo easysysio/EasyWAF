@@ -59,7 +59,7 @@ next minor, so a release's notes stay about its feature.
 | 1.7.13 | A management account can sign in with an LDAP password, the first-run account cannot be deleted, and a click on the dashboard's chart opens Traffic Monitor zoomed into that hour — **released 2026-12-13** |
 | 1.7.14 | The rule converters' checked file accesses are marked for SonarCloud, which its security analysis ignores; the findings are marked as false positives in SonarCloud instead — **released 2026-12-22** |
 | 1.7.15 | `maxminddb` 0.34.1 for RUSTSEC-2026-0712, and the converters' NOSONAR comments removed — **released 2026-12-25** |
-| 1.8.0 | Configuration sync between nodes — HA (see [ha-config-sync.md](ha-config-sync.md)): primary and replicas, applied live, one-time code to join, mutual TLS — **built 2026-12-27** |
+| 1.8.0 | Configuration sync between nodes — HA (see [ha-config-sync.md](ha-config-sync.md)): primary and replicas, applied live, one-time code to join, mutual TLS; with the rule picker grouped by source — **released 2026-12-27** |
 | 1.9.0 | Learning and hardening modes — URL allowlisting (see [url-learning.md](url-learning.md)) |
 
 ## Rate limiting before HA (Yariv, 2026-11-01)
